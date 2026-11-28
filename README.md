@@ -29,3 +29,7 @@ Copy-Item (Get-ChildItem target\debug\build -Recurse -Filter steam_api64.dll | S
 ```
 
 其他命令：`state <id>`、`unsub <id>`、`sub <id>`、`toggle <id>`、`hold <秒>`。
+
+## 许可
+
+[MIT](LICENSE) © Timothy
