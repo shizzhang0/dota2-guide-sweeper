@@ -1,0 +1,47 @@
+# Steamworks 实测记录
+
+验证阶段（原 `poc/` 命令行程序）和 M1 开发中，在真实账号（约 507 条订阅）上实测得到的结论。
+用的是 steamworks-rs 0.13.1，appid 570。
+
+## 获取订阅
+
+- `ISteamUGC::GetSubscribedItems()`（`ugc.subscribed_items(true)`）是本地、实时的订阅 ID 列表，作为权威来源。
+- 507 条订阅的类型全部是 `IntegratedGuide`，即 Dota 2 游戏内指南。
+- 详情查询每页最多 50 条（`kNumUGCResultsPerPage`），507 条一共 11 页，总耗时 4～5 秒。
+- **按 ID 查询（`CreateQueryUGCDetailsRequest` / `query_items`）时，`time_added_to_user_list` 永远是 0。**
+  要拿到订阅时间，必须走按用户列表的查询：`query_user(account, UserList::Subscribed, UGCType::All,
+  UserListOrder::SubscriptionDateDesc, AppIDs::Both{570, 570}, page)`。
+  这个查询走服务器，可能有缓存，所以要以本地 `subscribed_items()` 为准做核对：服务器多返回的丢掉，缺的再按 ID 补查。
+
+## 指南的元数据
+
+- 标签固定是三个：`hero build` + 英雄英文名（如 `Lion`、`Ogre Magi`）+ Steam 语言代码（`english`、`russian`、`schinese`……）。
+  507 条全部能解析出英雄和语言。
+- 语言分布：english 271、russian 182、schinese 43、ukrainian 6、spanish 4、turkish 1。
+- 标题前缀带版本号和位置：`7.42a (Offlane) ...`、`7.32c (Поддержка) ...`。位置的文字随指南语言变化，
+  解析时需要对照表（M2 再整理）。
+
+## 取消订阅 / 重新订阅
+
+- `UnsubscribeItem` / `SubscribeItem` 都能用，回调返回 `Ok`。
+- **回调成功时，本地列表还没刷新**：要继续泵回调，约 1 秒后 `subscribed_items()` 才会更新。
+  所以判断成败以回调结果为准，全部做完后再统一拉一次列表核对。
+- 取消订阅后，`item_state` 仍保留 `INSTALLED`：本地文件不会马上删除，由 Steam/Dota 自己清理。
+- 重新订阅后，Steam 会重新下载这条指南（`NEEDS_UPDATE | DOWNLOADING`），约 3 秒后变成 `INSTALLED`。
+
+## 和 Dota 2 并行
+
+| 场景 | 结果 |
+|---|---|
+| Dota 2 已经开着，再连接 Steam API | 正常，Dota 2 不受影响 |
+| 程序连着 Steam API（appid 570）时，从 Steam 启动 Dota 2 | **失败，Steam 报错** |
+
+因此界面进程从不连接 Steam；只在刷新或执行操作时启动 `--steam-worker` 子进程，做完立刻退出。
+
+## 其他
+
+- `Client::init_app(570)` 会设置 `SteamAppId` 环境变量，不需要 `steam_appid.txt`。
+- Steam 没开时，初始化报 `NoSteamClient("Cannot create IPC pipe to Steam client process...")`。
+- steam_api 会往 stdout 打印 `Setting breakpad minidump AppID = 570` 之类的日志，子进程协议要能跳过这些行
+  （我们用 `@@sweeper ` 前缀区分）。
+- `steam_api64.dll` 是隐式链接，exe 启动时就要能找到它，即使界面进程不连 Steam 也一样。
