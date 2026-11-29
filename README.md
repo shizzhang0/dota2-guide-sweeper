@@ -4,31 +4,53 @@
 
 ## 状态
 
-验证阶段。`poc/` 是一个 Rust 命令行验证程序，已确认：
+| 阶段 | 内容 | 状态 |
+|---|---|---|
+| M0 | Steamworks 验证（结论见 [docs/steamworks-notes.md](docs/steamworks-notes.md)） | ✅ |
+| M1 | Tauri 骨架、Steam 子进程协议、刷新列表、表格展示 | ✅ |
+| M2 | 筛选、勾选、白名单、解析标题里的版本和位置 | |
+| M3 | 执行取消（备份、进度、报告）和从备份恢复 | |
+| M4 | 打包成 exe，补充边界情况的处理 | |
 
-- 通过本地 Steam 客户端（Steamworks `ISteamUGC`，appid 570）能拿到全部订阅及详情，标签里带英雄名和语言
-- 取消订阅 / 重新订阅接口可用
-- Dota 2 运行时可以正常调用；但工具连着 Steam 期间无法启动 Dota 2，所以 Steam 操作要放在短时子进程里
+## 工作方式
 
-## 计划
+- 通过本地 Steam 客户端（Steamworks `ISteamUGC`，appid 570）读取和修改订阅，不需要登录网页、不碰密码和 Cookie。
+- 界面进程**从不连接 Steam**。只有点"刷新列表"等操作时，才以 `--steam-worker` 参数启动同一个 exe 作为子进程，
+  做完立刻退出。原因：程序连着 Steam 期间，Steam 会认为 Dota 2 在运行，此时启动不了 Dota 2。
+- 上次拉取的列表缓存在 `%APPDATA%\io.github.shizzhang0.dota2-guide-sweeper\cache.json`。
 
-- Tauri 2 + [steamworks-rs](https://github.com/Noxime/steamworks-rs)
-- 列表、筛选（英雄 / 语言 / 作者 / 版本号 / 更新时间）、多选、白名单
-- 取消前导出备份，支持一键重新订阅
+## 开发
 
-## 运行验证程序
-
-需要 Steam 客户端已登录并在运行。
+需要：Rust（MSVC 工具链）、Node.js、WebView2（Win11 自带），运行时需要 Steam 客户端已登录。
 
 ```powershell
-cd poc
-cargo build
-# steam_api64.dll 需放在 exe 旁边
-Copy-Item (Get-ChildItem target\debug\build -Recurse -Filter steam_api64.dll | Select-Object -First 1).FullName target\debug\
-.\target\debug\guide-poc.exe list
+npm install
+npm run tauri dev      # 启动桌面应用
+npm run dev            # 只启动前端；在浏览器里打开时自动使用假数据，方便调界面
+npm run check          # 前端类型检查
 ```
 
-其他命令：`state <id>`、`unsub <id>`、`sub <id>`、`toggle <id>`、`hold <秒>`。
+`steam_api64.dll` 由 `src-tauri/build.rs` 在构建时自动复制到 exe 旁边。
+
+单独测试 Steam 子进程：
+
+```powershell
+'{"op":"list"}' | .\src-tauri\target\debug\dota2-guide-sweeper.exe --steam-worker
+```
+
+## 目录
+
+```
+src/                前端（Svelte 5 + TypeScript）
+src-tauri/src/
+  main.rs           入口：根据 --steam-worker 决定是界面还是子进程
+  worker.rs         Steam 子进程：连接 Steam、执行请求、输出事件
+  worker_client.rs  界面进程一侧：启动子进程、读取事件
+  protocol.rs       两个进程之间的请求 / 事件定义
+  guide.rs          指南数据结构，从标签解析英雄和语言
+  cache.rs          列表缓存
+docs/               实测记录
+```
 
 ## 许可
 
