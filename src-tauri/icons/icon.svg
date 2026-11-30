@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="1024" height="1024">
+  <!--
+    应用图标的源文件（2026-11-30 和用户定：草稿 A「扫帚」）。改了它就重新生成各尺寸：
+      npx tauri icon src-tauri/icons/icon.svg -o src-tauri/icons
+    然后删掉生成的 android/、ios/、icon.icns、Square*.png、StoreLogo.png（只做 Windows 桌面端）。
+    和 dota2-game-helper2、dota2-highlight-recorder 同一套：锈红毛边方块 + 挖空图形，
+    挖空处透明，任务栏、桌面从里面透出来；不用 Dota 2 标志的构图（那是 Valve 的商标）。
+    挖空的是一把扫帚和两颗碎屑——程序做的就是把过时的指南订阅扫掉。
+    16px 下两道刷毛缝会糊成一团，所以只留一道；杆不能细于 2.8。
+    毛边顶点是定死的，不要每次随机：图标要稳定。
+  -->
+  <defs>
+    <mask id="cut">
+      <rect width="24" height="24" fill="#fff"/>
+      <line x1="18.4" y1="3.6" x2="12.6" y2="10.6" stroke="#000" stroke-width="2.8" stroke-linecap="square"/>
+      <polygon points="9,9.2 15.2,12.8 13,19.8 3.8,14.6" fill="#000"/>
+      <line x1="12.1" y1="11" x2="7.6" y2="17.4" stroke="#fff" stroke-width="1.1"/>
+      <rect x="15.8" y="16.6" width="2.4" height="2.4" fill="#000"/>
+      <rect x="19" y="18" width="1.8" height="1.8" fill="#000"/>
+    </mask>
+  </defs>
+  <polygon mask="url(#cut)" fill="#C23C2A" points="2,2.3 5.9,1.7 10.1,2.4 14.2,1.8 18,2.3 22.1,1.8 22.3,5.8 21.7,10 22.4,14.2 21.8,18.1 22.3,22.1 18.2,21.8 14.1,22.4 9.9,21.7 6,22.3 1.8,22 2.3,18.2 1.7,14 2.4,9.8 1.8,5.9"/>
+</svg>
