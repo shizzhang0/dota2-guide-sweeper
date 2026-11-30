@@ -1,6 +1,18 @@
-# dota2-guide-sweeper
+<p align="center">
+  <img src="src-tauri/icons/icon.svg" width="96" alt="">
+</p>
 
-批量取消 Dota 2 游戏内指南（创意工坊 `IntegratedGuide`）订阅的 Windows 桌面小工具。
+<h1 align="center">dota2-guide-sweeper</h1>
+
+<p align="center">
+  批量取消 Dota 2 游戏内指南（创意工坊 <code>IntegratedGuide</code>）订阅的 Windows 桌面小工具<br>
+  通过本地 Steam 客户端操作 · 不登录网页，不碰密码和 Cookie
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+  <img src="https://img.shields.io/badge/platform-Windows-lightgrey.svg" alt="Platform: Windows">
+</p>
 
 ## 状态
 
