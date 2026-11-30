@@ -42,7 +42,8 @@ let fetchedAt = nowSec() - 3600
 let whitelist: number[] = [ALL[2].id]
 const backups: BackupFile[] = []
 
-const snapshot = (): CacheFile => ({ fetchedAt, guides: ALL.filter((g) => subscribed.has(g.id)) })
+const ACCOUNT = { steamId: '76561198000000001', name: '示例账号' }
+const snapshot = (): CacheFile => ({ fetchedAt, account: ACCOUNT, guides: ALL.filter((g) => subscribed.has(g.id)) })
 
 export function mockCache(): CacheFile | null {
   return snapshot()
@@ -67,8 +68,8 @@ export async function mockBatch(ids: number[], subscribe: boolean, onProgress: (
   let backup: BackupInfo | null = null
   if (!subscribe) {
     const createdAt = nowSec()
-    backups.unshift({ version: 1, createdAt, guides: ALL.filter((g) => targets.includes(g.id)) })
-    backup = { name: `backup-${createdAt}.json`, createdAt, count: targets.length }
+    backups.unshift({ version: 1, createdAt, account: ACCOUNT, guides: ALL.filter((g) => targets.includes(g.id)) })
+    backup = { name: `backup-${createdAt}.json`, createdAt, count: targets.length, account: ACCOUNT }
   }
   const stage = subscribe ? 'subscribe' : 'unsubscribe'
   const results: ItemResult[] = []
@@ -86,11 +87,17 @@ export async function mockBatch(ids: number[], subscribe: boolean, onProgress: (
     skippedWhitelisted: subscribe ? 0 : ids.length - targets.length,
     cache: snapshot(),
     refreshError: null,
+    aborted: null,
   }
 }
 
 export async function mockListBackups(): Promise<BackupInfo[]> {
-  return backups.map((b) => ({ name: `backup-${b.createdAt}.json`, createdAt: b.createdAt, count: b.guides.length }))
+  return backups.map((b) => ({
+    name: `backup-${b.createdAt}.json`,
+    createdAt: b.createdAt,
+    count: b.guides.length,
+    account: b.account,
+  }))
 }
 
 export async function mockLoadBackup(name: string): Promise<BackupFile> {

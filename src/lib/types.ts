@@ -21,10 +21,19 @@ export interface Guide {
   downvotes: number
 }
 
+/** 与 src-tauri/src/protocol.rs 的 Account 对应 */
+export interface Account {
+  /** SteamID64，字符串 */
+  steamId: string
+  name: string
+}
+
 /** 与 src-tauri/src/cache.rs 的 CacheFile 对应 */
 export interface CacheFile {
   /** Unix 秒 */
   fetchedAt: number
+  /** 列表所属账号；旧版缓存为 null */
+  account: Account | null
   guides: Guide[]
 }
 
@@ -49,11 +58,13 @@ export interface BackupInfo {
   /** Unix 秒 */
   createdAt: number
   count: number
+  account: Account | null
 }
 
 export interface BackupFile {
   version: number
   createdAt: number
+  account: Account | null
   guides: Guide[]
 }
 
@@ -64,4 +75,6 @@ export interface BatchOutcome {
   skippedWhitelisted: number
   cache: CacheFile
   refreshError: string | null
+  /** 中途停止的原因（Steam 断开、连续失败） */
+  aborted: string | null
 }

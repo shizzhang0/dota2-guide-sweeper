@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use crate::guide::Guide;
+use crate::protocol::Account;
 
 const FILE_NAME: &str = "cache.json";
 
@@ -15,6 +16,9 @@ const FILE_NAME: &str = "cache.json";
 pub struct CacheFile {
     /// 拉取时间（Unix 秒）
     pub fetched_at: u64,
+    /// 列表所属的 Steam 账号；旧版缓存没有这一项
+    #[serde(default)]
+    pub account: Option<Account>,
     pub guides: Vec<Guide>,
 }
 

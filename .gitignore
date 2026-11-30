@@ -16,3 +16,6 @@ subscriptions.json
 !.vscode/extensions.json
 .claude/
 *.log
+
+# 绿色版打包产物
+release-portable/

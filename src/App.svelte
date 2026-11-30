@@ -105,10 +105,10 @@
     report = { kind: 'unsubscribe', outcome, guides: new Map(targets.map((g) => [g.id, g])) }
   }
 
-  async function doResubscribe(targets: Guide[]) {
+  async function doResubscribe(targets: Guide[], account: string | null) {
     report = null
     showBackups = false
-    const outcome = await runSteam('subscribe', () => resubscribe(targets.map((g) => g.id), onProgress))
+    const outcome = await runSteam('subscribe', () => resubscribe(targets.map((g) => g.id), account, onProgress))
     if (!outcome) return
     applyCache(outcome.cache)
     report = { kind: 'subscribe', outcome, guides: new Map(targets.map((g) => [g.id, g])) }
@@ -119,7 +119,7 @@
     if (!report) return
     const r = report
     const targets = r.outcome.results.filter((x) => x.ok).map((x) => r.guides.get(x.id)!).filter(Boolean)
-    doResubscribe(targets)
+    doResubscribe(targets, r.outcome.backup?.account?.steamId ?? null)
   }
 
   /** 修改白名单并立即保存；保存失败时恢复原状 */
@@ -177,6 +177,7 @@
     </button>
     <div class="status">
       {#if cache}
+        {#if cache.account}<span title="SteamID {cache.account.steamId}">账号：<strong>{cache.account.name}</strong></span> ·{/if}
         上次刷新：{formatAgo(cache.fetchedAt, now)} · 共 <strong>{guides.length}</strong> 条
         {#if filtered.length !== guides.length}· 筛选后 <strong>{filtered.length}</strong> 条{/if}
       {:else if !loading}
@@ -284,6 +285,9 @@
       {r.kind === 'unsubscribe' ? '已取消' : '已重新订阅'} <strong>{okCount}</strong> 条
       {#if failed.length > 0}· <span class="fail">失败 {failed.length} 条</span>{/if}
     </p>
+    {#if r.outcome.aborted}
+      <p class="warn">中途停止了：{r.outcome.aborted}。没做完的条目没有改动，确认 Steam 正常后可以重新选中再试。</p>
+    {/if}
     {#if r.outcome.skippedWhitelisted > 0}
       <p class="muted">{r.outcome.skippedWhitelisted} 条在白名单里，已跳过。</p>
     {/if}
@@ -314,7 +318,12 @@
 {/if}
 
 {#if showBackups}
-  <BackupsDialog {subscribedIds} onRestore={doResubscribe} onClose={() => (showBackups = false)} />
+  <BackupsDialog
+    {subscribedIds}
+    currentAccount={cache?.account ?? null}
+    onRestore={doResubscribe}
+    onClose={() => (showBackups = false)}
+  />
 {/if}
 
 <style>

@@ -4,18 +4,24 @@
   import Modal from './Modal.svelte'
   import { listBackups, loadBackup } from './api'
   import { formatDateTime } from './format'
-  import type { BackupFile, BackupInfo, Guide } from './types'
+  import type { Account, BackupFile, BackupInfo, Guide } from './types'
 
   let {
     subscribedIds,
+    currentAccount,
     onRestore,
     onClose,
   }: {
     /** 当前订阅列表里的 id，用来标出哪些已经订阅回来了 */
     subscribedIds: ReadonlySet<number>
-    onRestore: (guides: Guide[]) => void
+    /** 当前列表所属账号，用来标出别的账号的备份 */
+    currentAccount: Account | null
+    /** account：备份所属账号的 SteamID64，后端会核对当前登录的是不是这个账号 */
+    onRestore: (guides: Guide[], account: string | null) => void
     onClose: () => void
   } = $props()
+
+  const otherAccount = (a: Account | null) => !!a && !!currentAccount && a.steamId !== currentAccount.steamId
 
   let backups = $state<BackupInfo[] | null>(null)
   let current = $state<string | null>(null)
@@ -55,7 +61,10 @@
 
   function restore() {
     if (!file) return
-    onRestore(file.guides.filter((g) => checked.has(g.id)))
+    onRestore(
+      file.guides.filter((g) => checked.has(g.id)),
+      file.account?.steamId ?? null,
+    )
   }
 </script>
 
@@ -71,7 +80,10 @@
         {#each backups as b (b.name)}
           <li>
             <button type="button" class:on={current === b.name} onclick={() => open(b.name)}>
-              <span>{formatDateTime(b.createdAt)}</span>
+              <span class="when">
+                {formatDateTime(b.createdAt)}
+                {#if otherAccount(b.account)}<span class="other">账号：{b.account?.name}</span>{/if}
+              </span>
               <span class="muted">{b.count} 条</span>
             </button>
           </li>
@@ -80,6 +92,11 @@
 
       <div class="detail">
         {#if file}
+          {#if otherAccount(file.account)}
+            <div class="error">
+              这份备份属于账号「{file.account?.name}」，和当前列表的账号不一致。要恢复的话，请先在 Steam 里切换到那个账号并刷新列表。
+            </div>
+          {/if}
           <div class="detail-head">
             <label class="check">
               <input
@@ -116,7 +133,7 @@
 
   {#snippet actions()}
     <button type="button" onclick={onClose}>关闭</button>
-    <button type="button" class="primary" disabled={checked.size === 0} onclick={restore}>
+    <button type="button" class="primary" disabled={checked.size === 0 || otherAccount(file?.account ?? null)} onclick={restore}>
       重新订阅{checked.size ? ` ${checked.size} 条` : ''}
     </button>
   {/snippet}
@@ -155,6 +172,8 @@
     text-align: left;
   }
   .list button.on { border-color: var(--accent); background: var(--row-selected); }
+  .when { display: flex; flex-direction: column; min-width: 0; }
+  .other { font-size: 11px; color: var(--danger-text); overflow: hidden; text-overflow: ellipsis; }
   .detail { display: flex; flex-direction: column; min-height: 0; }
   .detail-head {
     display: flex;

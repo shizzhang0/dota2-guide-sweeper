@@ -58,6 +58,16 @@
 
 因此界面进程从不连接 Steam；只在刷新或执行操作时启动 `--steam-worker` 子进程，做完立刻退出。
 
+## 打包（M4）
+
+- release 版 exe 是 Windows 窗口程序（`windows_subsystem = "windows"`），没有控制台。
+  界面进程用 `Stdio::piped()` 启动它的 `--steam-worker` 子进程，stdin/stdout 照样能通信（已实测）。
+  但在 PowerShell 里直接 `'...' | .\x.exe --steam-worker` 拿不到输出：PowerShell 不会等窗口程序结束，
+  也不接管它的输出。命令行测试 release 版要用 `ProcessStartInfo` 显式重定向。
+- `ISteamUser::BLoggedOn()`（`user().logged_on()`）可以判断 Steam 是否还在线：启动时检查一次，
+  批量操作的每一条之前也检查一次，Steam 中途退出时能马上停下，不用一条条等超时。
+- release 配置加 `strip`、`lto`、`opt-level = "s"` 后，exe 从 11.8 MB 降到 7.9 MB，zip 约 2.8 MB。
+
 ## 其他
 
 - `Client::init_app(570)` 会设置 `SteamAppId` 环境变量，不需要 `steam_appid.txt`。
