@@ -13,6 +13,7 @@
     openGuide,
     refreshList,
     resubscribe,
+    steamReady,
     unsubscribe,
   } from './lib/api'
   import { defaultCutoff, inRange, matchesKeyword, patchMajors, type Range } from './lib/filters'
@@ -39,22 +40,48 @@
   /** 结果报告。guides 是操作前的快照，用来显示已经不在列表里的标题 */
   let report = $state<{ kind: 'unsubscribe' | 'subscribe'; outcome: BatchOutcome; guides: Map<number, Guide> } | null>(null)
   let showBackups = $state(false)
-  /** Steam 没开时弹出的“启动 Steam”对话框；resolve(true) 表示已就绪、继续原来的操作 */
-  let steamGate = $state<{ label: string; resolve: (ok: boolean) => void } | null>(null)
+  /**
+   * Steam 没就绪时弹出的对话框：只能“启动 Steam”或“退出”，就绪后 resolve、继续原来的操作。
+   * label 是原来要做的操作；null 表示刚打开软件。
+   */
+  let steamGate = $state<{ label: string | null; resolve: () => void } | null>(null)
 
-  /** 要连 Steam 的操作先调这个：Steam 没运行就弹对话框，等它就绪或用户取消 */
-  async function ensureSteam(label: string): Promise<boolean> {
+  const waitForSteam = (label: string | null) => new Promise<void>((resolve) => (steamGate = { label, resolve }))
+
+  /** 要连 Steam 的操作先调这个：Steam 没在运行就弹对话框，等它就绪 */
+  async function ensureSteam(label: string): Promise<void> {
     try {
-      if (await isSteamRunning()) return true
+      if (await isSteamRunning()) return
     } catch {
-      return true // 查不了进程就不拦，交给后面的操作自己报错
+      return // 查不了进程就不拦，交给后面的操作自己报错
     }
-    return new Promise((resolve) => (steamGate = { label, resolve }))
+    await waitForSteam(label)
   }
 
-  function closeSteamGate(ok: boolean) {
-    steamGate?.resolve(ok)
+  function steamIsReady() {
+    steamGate?.resolve()
     steamGate = null
+  }
+
+  /** 刚打开软件：Steam 在运行且已登录才算好（没登录也要等），好了就自动刷新列表 */
+  async function startup() {
+    busy = 'refresh' // 检查期间界面不能操作，进度条显示“正在连接 Steam…”
+    let ready: boolean
+    try {
+      ready = await isSteamRunning()
+    } catch {
+      ready = true // 查不了进程就不拦，刷新时自己会报错
+    }
+    if (ready) {
+      try {
+        await steamReady()
+      } catch {
+        ready = false // 开着但没登录（或离线模式）
+      }
+    }
+    busy = null
+    if (!ready) await waitForSteam(null)
+    await refresh()
   }
 
   const guides = $derived(cache?.guides ?? [])
@@ -94,7 +121,10 @@
     loadCache()
       .then((c) => (cache = c))
       .catch((e) => (error = String(e)))
-      .finally(() => (loading = false))
+      .finally(() => {
+        loading = false
+        startup()
+      })
     const timer = setInterval(() => (now = Date.now() / 1000), 30_000)
     return () => clearInterval(timer)
   })
@@ -123,7 +153,7 @@
   const onProgress = (p: Progress) => (progress = p)
 
   async function refresh() {
-    if (!(await ensureSteam('刷新列表'))) return
+    await ensureSteam('刷新列表')
     const c = await runSteam('refresh', () => refreshList(onProgress))
     if (c) applyCache(c)
   }
@@ -132,7 +162,7 @@
     const byId = new Map(guides.map((g) => [g.id, g]))
     const targets = [...selected].map((id) => byId.get(id)).filter((g): g is Guide => !!g)
     if (!targets.length) return
-    if (!(await ensureSteam(`取消订阅 ${targets.length} 条`))) return
+    await ensureSteam(`取消订阅 ${targets.length} 条`)
     confirm = { guides: targets, dotaRunning: await isDotaRunning() }
   }
 
@@ -149,7 +179,7 @@
   async function doResubscribe(targets: Guide[], account: string | null) {
     report = null
     showBackups = false
-    if (!(await ensureSteam(`重新订阅 ${targets.length} 条`))) return
+    await ensureSteam(`重新订阅 ${targets.length} 条`)
     const outcome = await runSteam('subscribe', () => resubscribe(targets.map((g) => g.id), account, onProgress))
     if (!outcome) return
     applyCache(outcome.cache)
@@ -371,8 +401,7 @@
 {#if steamGate}
   <SteamDialog
     actionLabel={steamGate.label}
-    onReady={() => closeSteamGate(true)}
-    onCancel={() => closeSteamGate(false)}
+    onReady={steamIsReady}
   />
 {/if}
 

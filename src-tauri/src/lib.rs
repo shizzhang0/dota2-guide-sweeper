@@ -239,6 +239,12 @@ async fn steam_ready(app: AppHandle, busy: State<'_, WorkerBusy>) -> Result<Acco
     }
 }
 
+/// 退出程序（Steam 没开时的对话框里只有“启动 Steam”和“退出”）
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -273,7 +279,8 @@ pub fn run() {
             is_dota_running,
             is_steam_running,
             launch_steam,
-            steam_ready
+            steam_ready,
+            quit_app
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

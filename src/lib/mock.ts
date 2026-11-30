@@ -120,3 +120,8 @@ export async function mockSteamReady() {
   }
   return ACCOUNT
 }
+
+/** 浏览器里退不了，重新加载页面代替（假的 Steam 会回到没运行的状态） */
+export async function mockQuit(): Promise<void> {
+  location.reload()
+}
