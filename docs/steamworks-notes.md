@@ -68,6 +68,15 @@
   批量操作的每一条之前也检查一次，Steam 中途退出时能马上停下，不用一条条等超时。
 - release 配置加 `strip`、`lto`、`opt-level = "s"` 后，exe 从 11.8 MB 降到 7.9 MB，zip 约 2.8 MB。
 
+## 启动 Steam
+
+- Steam 的位置在注册表 `HKCU\Software\Valve\Steam` 的 `SteamExe`（如 `c:/program files (x86)/steam/steam.exe`），
+  兜底再看 `SteamPath` 和默认安装目录。
+- 用 `steam.exe -silent` 启动：直接进托盘、不弹主窗口；有保存的登录时会自动登录。
+- 实测（已保存登录）：启动后约 0.5 秒能看到 `steam.exe` 进程，约 10 秒后 `SteamAPI_Init` + `BLoggedOn()` 成功。
+  界面每 2 秒轮询一次（先查进程，进程在了再用 `ping` 请求试连 Steam API）。
+- Steam 刚启动过、查询有缓存时，拉 507 条订阅加作者名只要约 0.3 秒；冷启动时是 3～5 秒。
+
 ## 其他
 
 - `Client::init_app(570)` 会设置 `SteamAppId` 环境变量，不需要 `steam_appid.txt`。

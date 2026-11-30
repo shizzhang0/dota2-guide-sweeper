@@ -74,6 +74,7 @@ pub fn run() -> i32 {
     }
 
     let result = match request {
+        Request::Ping => Ok(Event::Ready { account: current_account(&client) }),
         Request::List => list(&client),
         Request::Unsubscribe { ids, account } => {
             check_account(&client, account.as_deref()).map(|()| batch(&client, &ids, false))

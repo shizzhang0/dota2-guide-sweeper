@@ -26,7 +26,10 @@
 
 ## 使用
 
-绿色版，不需要安装：解压 `dota2-guide-sweeper-<版本>-win64.zip`，先登录 Steam，再双击 `dota2-guide-sweeper.exe`。
+绿色版，不需要安装：解压 `dota2-guide-sweeper-<版本>-win64.zip`，双击 `dota2-guide-sweeper.exe`。
+
+刷新列表、取消订阅、撤销都要通过 Steam 客户端操作。Steam 没开时，工具会弹出"启动 Steam"，
+登录好后自动继续刚才的操作。查看列表、筛选、勾选、白名单这些不需要 Steam。
 
 1. 点"刷新列表"拉取订阅。
 2. 在左侧按版本、更新时间、语言、位置、英雄、关键词筛选；想保留的点星标加入白名单。
@@ -76,7 +79,7 @@ npm run package        # 打包绿色版，产物在 release-portable\
 ```
 src/                前端（Svelte 5 + TypeScript）
   lib/filters.ts    筛选、统计、Shift 连选的纯函数（有单元测试）
-  lib/FilterPanel.svelte / GuideTable.svelte / BackupsDialog.svelte / Modal.svelte
+  lib/FilterPanel.svelte / GuideTable.svelte / BackupsDialog.svelte / SteamDialog.svelte / Modal.svelte
 src-tauri/src/
   main.rs           入口：根据 --steam-worker 决定是界面还是子进程
   worker.rs         Steam 子进程：连接 Steam、执行请求、输出事件
@@ -86,6 +89,7 @@ src-tauri/src/
   cache.rs          列表缓存
   whitelist.rs      白名单
   backup.rs         取消前的备份
+  steam.rs          查 Steam / Dota 2 进程、从注册表找到并启动 Steam
 docs/               实测记录
 scripts/package-portable.ps1   绿色版打包脚本
 ```

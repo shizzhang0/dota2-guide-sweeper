@@ -5,8 +5,10 @@
   import FilterPanel from './lib/FilterPanel.svelte'
   import GuideTable from './lib/GuideTable.svelte'
   import Modal from './lib/Modal.svelte'
+  import SteamDialog from './lib/SteamDialog.svelte'
   import {
     isDotaRunning,
+    isSteamRunning,
     loadCache,
     loadWhitelist,
     openGuide,
@@ -37,6 +39,23 @@
   /** 结果报告。guides 是操作前的快照，用来显示已经不在列表里的标题 */
   let report = $state<{ kind: 'unsubscribe' | 'subscribe'; outcome: BatchOutcome; guides: Map<number, Guide> } | null>(null)
   let showBackups = $state(false)
+  /** Steam 没开时弹出的“启动 Steam”对话框；resolve(true) 表示已就绪、继续原来的操作 */
+  let steamGate = $state<{ label: string; resolve: (ok: boolean) => void } | null>(null)
+
+  /** 要连 Steam 的操作先调这个：Steam 没运行就弹对话框，等它就绪或用户取消 */
+  async function ensureSteam(label: string): Promise<boolean> {
+    try {
+      if (await isSteamRunning()) return true
+    } catch {
+      return true // 查不了进程就不拦，交给后面的操作自己报错
+    }
+    return new Promise((resolve) => (steamGate = { label, resolve }))
+  }
+
+  function closeSteamGate(ok: boolean) {
+    steamGate?.resolve(ok)
+    steamGate = null
+  }
 
   const guides = $derived(cache?.guides ?? [])
   const subscribedIds = $derived(new Set(guides.map((g) => g.id)))
@@ -83,6 +102,7 @@
   const onProgress = (p: Progress) => (progress = p)
 
   async function refresh() {
+    if (!(await ensureSteam('刷新列表'))) return
     const c = await runSteam('refresh', () => refreshList(onProgress))
     if (c) applyCache(c)
   }
@@ -92,6 +112,7 @@
     const byId = new Map(guides.map((g) => [g.id, g]))
     const targets = ids.map((id) => byId.get(id)).filter((g): g is Guide => !!g)
     if (!targets.length) return
+    if (!(await ensureSteam(`取消订阅 ${targets.length} 条`))) return
     confirm = { guides: targets, skipped: selectedListed, dotaRunning: await isDotaRunning() }
   }
 
@@ -108,6 +129,7 @@
   async function doResubscribe(targets: Guide[], account: string | null) {
     report = null
     showBackups = false
+    if (!(await ensureSteam(`重新订阅 ${targets.length} 条`))) return
     const outcome = await runSteam('subscribe', () => resubscribe(targets.map((g) => g.id), account, onProgress))
     if (!outcome) return
     applyCache(outcome.cache)
@@ -315,6 +337,14 @@
       <button type="button" class="primary" onclick={() => (report = null)}>好的</button>
     {/snippet}
   </Modal>
+{/if}
+
+{#if steamGate}
+  <SteamDialog
+    actionLabel={steamGate.label}
+    onReady={() => closeSteamGate(true)}
+    onCancel={() => closeSteamGate(false)}
+  />
 {/if}
 
 {#if showBackups}
