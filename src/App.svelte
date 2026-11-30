@@ -13,7 +13,6 @@
     openGuide,
     refreshList,
     resubscribe,
-    steamReady,
     unsubscribe,
   } from './lib/api'
   import { defaultCutoff, inRange, matchesKeyword, patchMajors, type Range } from './lib/filters'
@@ -63,25 +62,40 @@
     steamGate = null
   }
 
-  /** 刚打开软件：Steam 在运行且已登录才算好（没登录也要等），好了就自动刷新列表 */
+  /** Steam 子进程报的“Steam 还没就绪”（连不上、没登录、离线模式），见 worker.rs */
+  const steamNotReady = (msg: string) => msg.includes('连接 Steam 失败') || msg.includes('没有登录')
+
+  /**
+   * 刚打开软件：Steam 没在运行就先等它；在运行就直接刷新列表（只连一次 Steam）。
+   * 刷新时发现还没登录（或离线模式），就弹对话框等登录，登录好再刷新。
+   */
   async function startup() {
-    busy = 'refresh' // 检查期间界面不能操作，进度条显示“正在连接 Steam…”
-    let ready: boolean
+    let running = true
     try {
-      ready = await isSteamRunning()
+      running = await isSteamRunning()
     } catch {
-      ready = true // 查不了进程就不拦，刷新时自己会报错
+      // 查不了进程就不拦，刷新时自己会报错
     }
-    if (ready) {
+    if (!running) await waitForSteam(null)
+    for (;;) {
+      busy = 'refresh'
+      progress = null
+      error = null
       try {
-        await steamReady()
-      } catch {
-        ready = false // 开着但没登录（或离线模式）
+        applyCache(await refreshList(onProgress))
+        return
+      } catch (e) {
+        const msg = String(e)
+        if (!steamNotReady(msg)) {
+          error = msg
+          return
+        }
+      } finally {
+        busy = null
+        progress = null
       }
+      await waitForSteam(null)
     }
-    busy = null
-    if (!ready) await waitForSteam(null)
-    await refresh()
   }
 
   const guides = $derived(cache?.guides ?? [])
