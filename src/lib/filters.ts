@@ -5,8 +5,8 @@ export const ROLE_NONE = '__none__'
 
 export type PatchFilter =
   | { kind: 'any' }
-  /** 版本号的大版本早于 major（如 "7.42"），没有版本号的不算 */
-  | { kind: 'before'; major: string }
+  /** 大版本不新于 major（如 "7.40" 表示 7.40 及更早），没有版本号的不算 */
+  | { kind: 'upTo'; major: string }
   /** 标题里没有版本号 */
   | { kind: 'unknown' }
 
@@ -74,7 +74,7 @@ export function matches(g: Guide, f: Filters, whitelist: ReadonlySet<number>, no
   if (f.roles.length && !f.roles.includes(g.role ?? ROLE_NONE)) return false
 
   const major = patchMajor(g.patch)
-  if (f.patch.kind === 'before' && !(major && compareMajor(major, f.patch.major) < 0)) return false
+  if (f.patch.kind === 'upTo' && !(major && compareMajor(major, f.patch.major) <= 0)) return false
   if (f.patch.kind === 'unknown' && major) return false
 
   if (f.staleDays !== null && nowSec - g.timeUpdated < f.staleDays * 86400) return false
@@ -114,6 +114,56 @@ export function facet(guides: readonly Guide[], pick: (g: Guide) => string | nul
 /** 列表里出现过的大版本号，从新到旧 */
 export function patchMajors(guides: readonly Guide[]): Facet[] {
   return facet(guides, (g) => patchMajor(g.patch)).sort((a, b) => compareMajor(b.value, a.value))
+}
+
+export type Freshness = 'fresh' | 'mid' | 'stale'
+
+/**
+ * 指南版本的新旧，相对列表里最新的大版本 newest：
+ * 同一个大版本算新，落后一个算一般，落后两个及以上（或主版本号不同）算过时。
+ */
+export function patchFreshness(major: string, newest: string): Freshness {
+  const [m1, m2] = major.split('.').map(Number)
+  const [n1, n2] = newest.split('.').map(Number)
+  const behind = m1 === n1 ? n2 - m2 : Infinity
+  return behind <= 0 ? 'fresh' : behind === 1 ? 'mid' : 'stale'
+}
+
+/** “多久没更新”的选项（天） */
+export const STALE_OPTIONS: { days: number; label: string }[] = [
+  { days: 90, label: '3 个月' },
+  { days: 180, label: '半年' },
+  { days: 365, label: '1 年' },
+  { days: 730, label: '2 年' },
+]
+
+export type FilterKey = 'keyword' | 'patch' | 'staleDays' | 'languages' | 'roles' | 'heroes' | 'whitelist'
+
+/** 当前生效的筛选条件，给列表上方的标签用；label 是“条件名”，value 是取值的说明 */
+export function activeFilters(
+  f: Filters,
+  names: { language: (v: string) => string; role: (v: string) => string },
+): { key: FilterKey; label: string; value: string }[] {
+  const out: { key: FilterKey; label: string; value: string }[] = []
+  const kw = f.keyword.trim()
+  if (kw) out.push({ key: 'keyword', label: '关键词', value: kw })
+  if (f.patch.kind === 'upTo') out.push({ key: 'patch', label: '版本', value: `${f.patch.major} 及更早` })
+  if (f.patch.kind === 'unknown') out.push({ key: 'patch', label: '版本', value: '没有版本号' })
+  if (f.staleDays !== null) {
+    const o = STALE_OPTIONS.find((x) => x.days === f.staleDays)
+    out.push({ key: 'staleDays', label: '没更新', value: o ? `${o.label}以上` : `${f.staleDays} 天以上` })
+  }
+  if (f.languages.length) out.push({ key: 'languages', label: '语言', value: f.languages.map(names.language).join('、') })
+  if (f.roles.length) out.push({ key: 'roles', label: '位置', value: f.roles.map(names.role).join('、') })
+  if (f.heroes.length) out.push({ key: 'heroes', label: '英雄', value: f.heroes.join('、') })
+  if (f.whitelist === 'only') out.push({ key: 'whitelist', label: '白名单', value: '只看' })
+  if (f.whitelist === 'exclude') out.push({ key: 'whitelist', label: '白名单', value: '排除' })
+  return out
+}
+
+/** 去掉一个筛选条件，其余不变 */
+export function clearFilter(f: Filters, key: FilterKey): Filters {
+  return { ...f, [key]: emptyFilters()[key] }
 }
 
 /**

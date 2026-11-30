@@ -17,8 +17,9 @@
     saveWhitelist,
     unsubscribe,
   } from './lib/api'
-  import { applyFilters, emptyFilters } from './lib/filters'
-  import { formatAgo, formatDateTime, formatDuration } from './lib/format'
+  import { activeFilters, applyFilters, clearFilter, emptyFilters, patchMajors, ROLE_NONE } from './lib/filters'
+  import { formatAgo, formatDateTime, formatDuration, languageName, roleLabel } from './lib/format'
+  import logo from '../src-tauri/icons/icon.svg'
   import type { BatchOutcome, CacheFile, Guide, Progress } from './lib/types'
 
   let cache = $state<CacheFile | null>(null)
@@ -61,6 +62,13 @@
   const subscribedIds = $derived(new Set(guides.map((g) => g.id)))
   const filtered = $derived(applyFilters(guides, filters, whitelist, now))
   const filteredIds = $derived(new Set(filtered.map((g) => g.id)))
+  const newestMajor = $derived(patchMajors(guides)[0]?.value ?? null)
+  const tags = $derived(
+    activeFilters(filters, {
+      language: languageName,
+      role: (r) => (r === ROLE_NONE ? '未标注' : roleLabel(r)),
+    }),
+  )
   const selectedOutside = $derived([...selected].filter((id) => !filteredIds.has(id)).length)
   const selectedListed = $derived([...selected].filter((id) => whitelist.has(id)).length)
   /** 真正会被取消订阅的数量（白名单会跳过） */
@@ -194,32 +202,39 @@
 
 <main>
   <header>
+    <div class="brand">
+      <img src={logo} alt="" width="26" height="26" />
+      <span>指南订阅清理</span>
+    </div>
+    {#if cache}
+      <div class="acct">
+        {#if cache.account}
+          <span class="dot" aria-hidden="true"></span>
+          <strong title="SteamID {cache.account.steamId}">{cache.account.name}</strong>
+          <span class="sep-dot">·</span>
+        {/if}
+        <span>{formatAgo(cache.fetchedAt, now)}刷新</span>
+      </div>
+    {/if}
+    <div class="grow"></div>
+    <button type="button" onclick={() => (showBackups = true)} disabled={busy !== null}>备份与恢复</button>
     <button class="primary" type="button" onclick={refresh} disabled={busy !== null}>
       {busy === 'refresh' ? '正在刷新…' : '刷新列表'}
-    </button>
-    <div class="status">
-      {#if cache}
-        {#if cache.account}<span title="SteamID {cache.account.steamId}">账号：<strong>{cache.account.name}</strong></span> ·{/if}
-        上次刷新：{formatAgo(cache.fetchedAt, now)} · 共 <strong>{guides.length}</strong> 条
-        {#if filtered.length !== guides.length}· 筛选后 <strong>{filtered.length}</strong> 条{/if}
-      {:else if !loading}
-        还没有数据，点“刷新列表”从 Steam 拉取订阅
-      {/if}
-    </div>
-    <button type="button" class="right" onclick={() => (showBackups = true)} disabled={busy !== null}>
-      备份与恢复
     </button>
   </header>
 
   {#if busy}
-    <div class="notice" role="status">
-      <div>{progressText}，完成前请勿启动 Dota 2</div>
-      <div class="bar"><div class="bar-fill" style:width="{percent}%"></div></div>
+    <div class="progress" role="status">
+      <div class="progress-text">
+        <span>{progressText}</span>
+        <span class="muted">完成前请勿启动 Dota 2</span>
+      </div>
+      <div class="bar" class:indeterminate={!progress}><div class="bar-fill" style:width="{percent}%"></div></div>
     </div>
   {/if}
 
   {#if error}
-    <div class="error" role="alert">
+    <div class="error-band" role="alert">
       <span>{error}</span>
       <button type="button" class="link" onclick={() => (error = null)}>关闭</button>
     </div>
@@ -228,47 +243,83 @@
   {#if cache && guides.length > 0}
     <div class="body" inert={busy !== null}>
       <FilterPanel {guides} bind:filters whitelistCount={whitelist.size} />
-      <GuideTable
-        guides={filtered}
-        {selected}
-        {whitelist}
-        onToggleWhitelist={toggleWhitelist}
-        onOpen={open}
-      />
-    </div>
+      <section class="list">
+        <div class="toolbar">
+          {#if tags.length}
+            <span class="count num">{filtered.length}</span><span class="of">/ {guides.length} 条符合</span>
+          {:else}
+            <span class="count num">{guides.length}</span><span class="of">条订阅</span>
+          {/if}
+          <div class="tags">
+            {#each tags as t (t.key)}
+              <span class="tag">
+                {t.label} <strong>{t.value}</strong>
+                <button type="button" class="x" aria-label="去掉条件：{t.label}" onclick={() => (filters = clearFilter(filters, t.key))}>
+                  <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" /></svg>
+                </button>
+              </span>
+            {/each}
+            {#if tags.length > 1}
+              <button type="button" class="link" onclick={() => (filters = emptyFilters())}>全部清除</button>
+            {/if}
+          </div>
+        </div>
 
-    <footer>
-      <div class="summary">
-        {#if selected.size === 0}
-          <span class="muted">点击行选择，按住 Shift 连选</span>
-        {:else}
-          已选 <strong>{selected.size}</strong> 条
-          {#if selectedOutside > 0}<span class="muted">（其中 {selectedOutside} 条不在当前筛选结果里）</span>{/if}
-          {#if selectedListed > 0}<span class="muted">· {selectedListed} 条在白名单里，会跳过</span>{/if}
-        {/if}
-      </div>
-      <div class="actions">
-        <button type="button" onclick={selectAllFiltered} disabled={busy !== null || filtered.length === 0}>
-          全选筛选结果（{filtered.length}）
-        </button>
-        <button type="button" onclick={() => selected.clear()} disabled={busy !== null || selected.size === 0}>清空选择</button>
-        <span class="sep"></span>
-        <button type="button" onclick={addSelectedToWhitelist} disabled={busy !== null || selected.size === 0}>加入白名单</button>
-        <button type="button" onclick={removeSelectedFromWhitelist} disabled={busy !== null || selectedListed === 0}>移出白名单</button>
-        <span class="sep"></span>
-        <button type="button" class="primary" onclick={askUnsubscribe} disabled={busy !== null || toUnsubscribe === 0}>
-          取消订阅{toUnsubscribe > 0 ? ` ${toUnsubscribe} 条` : ''}
-        </button>
-      </div>
-    </footer>
-  {:else if cache}
-    <div class="empty">没有订阅任何指南</div>
-  {:else if loading}
-    <div class="empty">正在读取缓存…</div>
+        <GuideTable
+          guides={filtered}
+          {newestMajor}
+          {now}
+          {selected}
+          {whitelist}
+          onToggleWhitelist={toggleWhitelist}
+          onOpen={open}
+        />
+
+        <div class="actionbar" class:active={selected.size > 0}>
+          <div class="summary">
+            {#if selected.size === 0}
+              <span class="muted">点击行选择，按住 Shift 连选</span>
+            {:else}
+              已选 <strong class="num">{selected.size}</strong> 条
+              {#if selectedOutside > 0}<span class="muted">· 其中 {selectedOutside} 条不在当前筛选结果里</span>{/if}
+              {#if selectedListed > 0}<span class="muted">· {selectedListed} 条在白名单里，会跳过</span>{/if}
+            {/if}
+          </div>
+          <div class="actions">
+            <button type="button" onclick={selectAllFiltered} disabled={busy !== null || filtered.length === 0}>
+              全选 {filtered.length} 条
+            </button>
+            {#if selected.size > 0}
+              <button type="button" onclick={() => selected.clear()} disabled={busy !== null}>清空</button>
+              <button type="button" onclick={addSelectedToWhitelist} disabled={busy !== null}>加入白名单</button>
+              {#if selectedListed > 0}
+                <button type="button" onclick={removeSelectedFromWhitelist} disabled={busy !== null}>移出白名单</button>
+              {/if}
+            {/if}
+            <button type="button" class="danger" onclick={askUnsubscribe} disabled={busy !== null || toUnsubscribe === 0}>
+              取消订阅{toUnsubscribe > 0 ? ` ${toUnsubscribe} 条` : ''}
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
   {:else}
     <div class="empty">
-      <p>工具只在刷新和执行操作时短暂连接 Steam，其余时间不影响启动 Dota 2。</p>
-      <p>请先确认 Steam 客户端已登录。</p>
+      {#if loading}
+        <p class="muted">正在读取上次的列表…</p>
+      {:else if cache}
+        <img src={logo} alt="" width="56" height="56" />
+        <h2>没有订阅任何指南</h2>
+        <p class="muted">已经清理干净了。在游戏里订阅了新指南后，可以再刷新看看。</p>
+        <button type="button" onclick={refresh} disabled={busy !== null}>重新刷新</button>
+      {:else}
+        <img src={logo} alt="" width="56" height="56" />
+        <h2>先从 Steam 读取订阅</h2>
+        <p class="muted">
+          工具只在刷新和取消订阅时短暂连接 Steam，其余时间不影响启动 Dota 2。
+        </p>
+        <button type="button" class="primary big" onclick={refresh} disabled={busy !== null}>刷新列表</button>
+      {/if}
     </div>
   {/if}
 </main>
@@ -292,7 +343,7 @@
     {/if}
     {#snippet actions()}
       <button type="button" onclick={() => (confirm = null)}>先不了</button>
-      <button type="button" class="primary" onclick={doUnsubscribe}>取消订阅 {c.guides.length} 条</button>
+      <button type="button" class="danger" onclick={doUnsubscribe}>取消订阅 {c.guides.length} 条</button>
     {/snippet}
   </Modal>
 {/if}
@@ -303,10 +354,12 @@
     title={r.kind === 'unsubscribe' ? '取消订阅完成' : '重新订阅完成'}
     onClose={() => (report = null)}
   >
-    <p class="big">
-      {r.kind === 'unsubscribe' ? '已取消' : '已重新订阅'} <strong>{okCount}</strong> 条
-      {#if failed.length > 0}· <span class="fail">失败 {failed.length} 条</span>{/if}
-    </p>
+    <div class="result">
+      <div><strong class="num ok">{okCount}</strong><span>{r.kind === 'unsubscribe' ? '已取消' : '已重新订阅'}</span></div>
+      {#if failed.length > 0}
+        <div><strong class="num fail">{failed.length}</strong><span>失败</span></div>
+      {/if}
+    </div>
     {#if r.outcome.aborted}
       <p class="warn">中途停止了：{r.outcome.aborted}。没做完的条目没有改动，确认 Steam 正常后可以重新选中再试。</p>
     {/if}
@@ -334,7 +387,9 @@
       {#if r.kind === 'unsubscribe' && okCount > 0}
         <button type="button" onclick={undoReport}>撤销本次（重新订阅 {okCount} 条）</button>
       {/if}
-      <button type="button" class="primary" onclick={() => (report = null)}>好的</button>
+      <!-- 默认焦点给“好的”，免得回车误触撤销 -->
+      <!-- svelte-ignore a11y_autofocus -->
+      <button type="button" class="primary" onclick={() => (report = null)} autofocus>好的</button>
     {/snippet}
   </Modal>
 {/if}
@@ -365,56 +420,141 @@
   header {
     display: flex;
     align-items: center;
-    gap: 16px;
-    padding: 10px 16px;
-    border-bottom: 1px solid var(--border);
+    gap: 10px;
+    padding: 11px 20px;
+    border-bottom: 1px solid var(--line);
     background: var(--surface);
   }
-  header .right { margin-left: auto; }
-  .status { color: var(--text-muted); }
-  .status strong { color: var(--text); }
-  .notice, .error {
-    margin: 10px 16px;
-    padding: 10px 12px;
-    border-radius: 6px;
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 16px;
+    font-weight: 700;
   }
-  .notice {
-    background: var(--info-bg);
-    color: var(--info-text);
+  .brand img { display: block; }
+  .acct {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-left: 22px;
+    color: var(--muted);
   }
+  .acct strong { color: var(--ink); font-weight: 600; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--fresh); }
+  .sep-dot { color: var(--faint); }
+  .grow { flex: 1; }
+
+  .progress {
+    padding: 10px 20px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--raised);
+  }
+  .progress-text { display: flex; justify-content: space-between; gap: 16px; }
   .bar {
+    position: relative;
     margin-top: 8px;
-    height: 4px;
-    border-radius: 2px;
-    background: var(--border);
+    height: 3px;
+    background: var(--line);
     overflow: hidden;
   }
-  .bar-fill {
-    height: 100%;
-    background: var(--accent);
-    transition: width 0.2s;
+  .bar-fill { height: 100%; background: var(--gold); transition: width 0.2s; }
+  /* 还没收到进度时，来回扫的一小段 */
+  .bar.indeterminate .bar-fill {
+    position: absolute;
+    width: 30% !important;
+    animation: sweep 1.2s ease-in-out infinite alternate;
   }
-  .error {
+  @keyframes sweep { from { left: 0; } to { left: 70%; } }
+  @media (prefers-reduced-motion: reduce) {
+    .bar.indeterminate .bar-fill { animation: none; left: 35%; }
+  }
+
+  .error-band {
     display: flex;
     justify-content: space-between;
     gap: 12px;
+    padding: 9px 20px;
     background: var(--danger-bg);
     color: var(--danger-text);
   }
+  .error-band :global(button.link) { color: inherit; }
+
   .body {
     flex: 1;
     min-height: 0;
     display: flex;
   }
-  .body[inert] { opacity: 0.6; }
-  footer {
+  .body[inert] { opacity: 0.55; }
+  .list {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 0 20px;
+  }
+
+  .toolbar {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-height: 54px;
+    padding: 14px 0 10px;
+  }
+  .count { font-size: 24px; font-weight: 600; line-height: 1; }
+  .of { color: var(--muted); white-space: nowrap; }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-left: 10px;
+    min-width: 0;
+  }
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 320px;
+    padding: 1px 2px 1px 8px;
+    border-radius: 2px;
+    background: var(--raised);
+    color: var(--muted);
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .tag strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .tag .x {
+    display: inline-flex;
+    padding: 3px;
+    border: none;
+    background: none;
+    color: var(--faint);
+  }
+  .tag .x:hover { background: var(--line); color: var(--ink); }
+  .tag .x svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1.5; }
+  .tags :global(button.link) { font-size: 12.5px; margin-left: 4px; }
+
+  .actionbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 8px 16px;
-    border-top: 1px solid var(--border);
+    margin: 12px 0 16px;
+    padding: 9px 10px 9px 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
     background: var(--surface);
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .actionbar.active {
+    border-color: color-mix(in srgb, var(--gold) 45%, var(--line));
+    background: var(--raised);
   }
   .summary {
     min-width: 0;
@@ -422,35 +562,39 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .muted { color: var(--text-muted); }
+  .summary strong { font-size: 16px; color: var(--gold); }
   .actions {
     display: flex;
     align-items: center;
     gap: 8px;
     flex-shrink: 0;
   }
-  .sep {
-    width: 1px;
-    height: 20px;
-    background: var(--border);
-  }
+  .actions .danger { margin-left: 6px; padding: 6px 18px; }
+  .muted { color: var(--muted); }
+
   .empty {
     flex: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    color: var(--text-muted);
+    gap: 10px;
+    padding: 24px;
+    text-align: center;
   }
-  .empty p { margin: 0; }
-  :global(dialog) p { margin: 0 0 8px; }
+  .empty h2 { margin: 6px 0 0; font-size: 20px; font-weight: 600; }
+  .empty p { margin: 0 0 8px; max-width: 420px; }
+  button.big { padding: 9px 28px; font-size: 15px; }
+
+  /* 对话框里的内容 */
+  :global(dialog) p { margin: 0 0 10px; }
   .preview, .failures {
-    margin: 0 0 12px;
+    margin: 0 0 14px;
     padding: 8px 12px;
     list-style: none;
-    border-radius: 6px;
-    background: var(--bg);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius);
+    background: var(--sunken);
   }
   .preview li {
     padding: 2px 0;
@@ -466,12 +610,14 @@
   }
   .failures .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .failures .reason { flex-shrink: 0; color: var(--danger-text); font-size: 12px; }
-  .big { font-size: 15px; }
-  .fail { color: var(--danger-text); }
-  .warn {
-    padding: 8px 10px;
-    border-radius: 6px;
-    background: var(--warn-bg);
-    color: var(--warn-text);
+  .result {
+    display: flex;
+    gap: 32px;
+    margin: 2px 0 16px;
   }
+  .result div { display: flex; flex-direction: column; }
+  .result strong { font-size: 34px; font-weight: 600; line-height: 1.1; }
+  .result span { color: var(--muted); }
+  .ok { color: var(--ink); }
+  .fail { color: var(--stale); }
 </style>

@@ -96,7 +96,7 @@
       </p>
     {/if}
   {/if}
-  {#if launchError}<p class="error" role="alert">{launchError}</p>{/if}
+  {#if launchError}<p class="error-box" role="alert">{launchError}</p>{/if}
 
   {#snippet actions()}
     <button type="button" onclick={onCancel}>取消</button>
@@ -111,8 +111,8 @@
 </Modal>
 
 <style>
-  p { margin: 0 0 8px; }
-  .muted { color: var(--text-muted); }
+  p { margin: 0 0 10px; }
+  .muted { color: var(--muted); }
   .waiting {
     display: flex;
     align-items: center;
@@ -124,8 +124,8 @@
   .spinner {
     width: 18px;
     height: 18px;
-    border: 2px solid var(--border);
-    border-top-color: var(--accent);
+    border: 2px solid var(--line);
+    border-top-color: var(--gold);
     border-radius: 50%;
     animation: spin 0.8s linear infinite;
     flex-shrink: 0;
@@ -134,10 +134,4 @@
   @media (prefers-reduced-motion: reduce) {
     .spinner { animation-duration: 2.4s; }
   }
-  .warn, .error {
-    padding: 8px 10px;
-    border-radius: 6px;
-  }
-  .warn { background: var(--warn-bg); color: var(--warn-text); }
-  .error { background: var(--danger-bg); color: var(--danger-text); }
 </style>

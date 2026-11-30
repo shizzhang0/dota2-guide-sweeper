@@ -23,6 +23,32 @@ export function languageLabel(code: string | null): string {
   return LANGUAGE_LABELS[code] ?? code
 }
 
+const LANGUAGE_NAMES: Record<string, string> = {
+  english: '英语',
+  russian: '俄语',
+  schinese: '简体中文',
+  tchinese: '繁体中文',
+  ukrainian: '乌克兰语',
+  brazilian: '巴西葡语',
+  portuguese: '葡萄牙语',
+  spanish: '西班牙语',
+  latam: '拉美西语',
+  german: '德语',
+  french: '法语',
+  polish: '波兰语',
+  koreana: '韩语',
+  japanese: '日语',
+  turkish: '土耳其语',
+  thai: '泰语',
+  vietnamese: '越南语',
+}
+
+/** 语言代码 → 中文全称（筛选里用；表格里用更短的 languageLabel） */
+export function languageName(code: string | null): string {
+  if (!code) return '—'
+  return LANGUAGE_NAMES[code] ?? code
+}
+
 const ROLE_LABELS: Record<string, string> = {
   core: '核心',
   support: '辅助',
@@ -76,4 +102,17 @@ export function formatAgo(unix: number, now = Date.now() / 1000): string {
   if (s < 3600) return `${Math.floor(s / 60)} 分钟前`
   if (s < 86400) return `${Math.floor(s / 3600)} 小时前`
   return `${Math.floor(s / 86400)} 天前`
+}
+
+/** 距今多久，粗到月：“今天”“12 天前”“4 个月前”“1 年 4 个月前” */
+export function formatAge(unix: number, now = Date.now() / 1000): string {
+  if (!unix) return '—'
+  const days = Math.max(0, Math.floor((now - unix) / 86400))
+  if (days < 1) return '今天'
+  if (days < 30) return `${days} 天前`
+  const months = Math.floor(days / (365 / 12))
+  if (months < 12) return `${months} 个月前`
+  const y = Math.floor(months / 12)
+  const m = months % 12
+  return m ? `${y} 年 ${m} 个月前` : `${y} 年前`
 }

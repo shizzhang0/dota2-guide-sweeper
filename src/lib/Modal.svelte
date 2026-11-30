@@ -43,31 +43,38 @@
   dialog {
     width: min(520px, calc(100vw - 48px));
     max-height: calc(100vh - 64px);
-    padding: 20px 22px 16px;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: 0 12px 40px rgb(0 0 0 / 0.25);
+    padding: 0;
+    border: 1px solid var(--line);
+    border-top: 2px solid var(--gold);
+    border-radius: var(--radius);
+    background: var(--raised);
+    color: var(--ink);
+    box-shadow: 0 18px 50px rgb(0 0 0 / 0.55);
     display: flex;
     flex-direction: column;
   }
   dialog:not([open]) { display: none; }
   dialog.wide { width: min(880px, calc(100vw - 48px)); }
-  dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+  dialog::backdrop { background: rgb(5 7 10 / 0.65); }
   h2 {
-    margin: 0 0 12px;
-    font-size: 16px;
+    margin: 0;
+    padding: 18px 22px 12px;
+    font-size: 18px;
+    font-weight: 600;
   }
   .content {
     flex: 1;
     min-height: 0;
     overflow: auto;
+    padding: 0 22px;
   }
   .actions {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-    margin-top: 16px;
+    margin-top: 14px;
+    padding: 12px 22px;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
   }
 </style>
