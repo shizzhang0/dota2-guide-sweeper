@@ -75,6 +75,7 @@ describe('applyFilters', () => {
     expect(run(gs, { keyword: 'immortal' })).toEqual([1])
     expect(run(gs, { keyword: 'pudge' })).toEqual([2])
     expect(run(gs, { keyword: '  狮子 ' })).toEqual([3])
+    expect(run(gs, { keyword: '莱恩' })).toEqual([1, 3])
   })
 
   it('英雄、语言多选', () => {

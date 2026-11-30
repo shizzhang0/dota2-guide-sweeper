@@ -4,6 +4,7 @@
   import Modal from './Modal.svelte'
   import { listBackups, loadBackup } from './api'
   import { formatDateTime } from './format'
+  import { heroName } from './heroes'
   import type { Account, BackupFile, BackupInfo, Guide } from './types'
 
   let {
@@ -120,7 +121,7 @@
                   checked={checked.has(g.id)}
                   onchange={() => (checked.has(g.id) ? checked.delete(g.id) : checked.add(g.id))}
                 />
-                <span class="hero">{g.hero ?? '—'}</span>
+                <span class="hero" title={g.hero ?? undefined}>{g.hero ? heroName(g.hero) : '—'}</span>
                 <span class="title" title={g.title}>{g.title}</span>
                 <span class="status">{back ? '已订阅' : '未订阅'}</span>
               </label>

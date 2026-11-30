@@ -9,6 +9,7 @@
     type Filters,
   } from './filters'
   import { languageName, roleLabel } from './format'
+  import { heroName } from './heroes'
   import type { Guide } from './types'
 
   let {
@@ -22,7 +23,10 @@
   const heroes = $derived(facet(guides, (g) => g.hero))
   const visibleHeroes = $derived.by(() => {
     const q = heroSearch.trim().toLowerCase()
-    const list = q ? heroes.filter((h) => h.value.toLowerCase().includes(q)) : heroes
+    // 中文名、英文名都能搜
+    const list = q
+      ? heroes.filter((h) => h.value.toLowerCase().includes(q) || heroName(h.value).toLowerCase().includes(q))
+      : heroes
     // 已选的排在最前，方便取消
     return [...list].sort((a, b) => Number(filters.heroes.includes(b.value)) - Number(filters.heroes.includes(a.value)))
   })
@@ -200,15 +204,16 @@
 
   <section class="heroes">
     <h3>英雄{#if filters.heroes.length}<span class="hint">已选 {filters.heroes.length}</span>{/if}</h3>
-    <input type="search" placeholder="搜索英雄" aria-label="搜索英雄" bind:value={heroSearch} />
+    <input type="search" placeholder="搜索英雄（中英文都行）" aria-label="搜索英雄" bind:value={heroSearch} />
     <div class="chips hero-list">
       {#each visibleHeroes as h (h.value)}
         <button
           type="button"
           class="chip"
           aria-pressed={filters.heroes.includes(h.value)}
+          title={h.value}
           onclick={() => (filters.heroes = toggle(filters.heroes, h.value))}
-          >{h.value}<span class="n">{h.count}</span></button
+          >{heroName(h.value)}<span class="n">{h.count}</span></button
         >
       {:else}
         <div class="none">没有匹配的英雄</div>

@@ -1,3 +1,4 @@
+import { heroName } from './heroes'
 import type { Guide } from './types'
 
 /** 位置筛选里代表“标题里没有位置”的值 */
@@ -13,7 +14,7 @@ export type PatchFilter =
 export type WhitelistFilter = 'all' | 'only' | 'exclude'
 
 export interface Filters {
-  /** 在标题、作者、英雄里搜，不区分大小写 */
+  /** 在标题、作者、英雄（中英文名都行）里搜，不区分大小写 */
   keyword: string
   /** 空数组表示不限 */
   heroes: string[]
@@ -66,7 +67,7 @@ export function compareMajor(a: string, b: string): number {
 export function matches(g: Guide, f: Filters, whitelist: ReadonlySet<number>, nowSec: number): boolean {
   const kw = f.keyword.trim().toLowerCase()
   if (kw) {
-    const hay = `${g.title}\n${g.ownerName ?? ''}\n${g.hero ?? ''}`.toLowerCase()
+    const hay = [g.title, g.ownerName ?? '', g.hero ?? '', g.hero ? heroName(g.hero) : ''].join('\n').toLowerCase()
     if (!hay.includes(kw)) return false
   }
   if (f.heroes.length && !(g.hero && f.heroes.includes(g.hero))) return false
@@ -155,7 +156,7 @@ export function activeFilters(
   }
   if (f.languages.length) out.push({ key: 'languages', label: '语言', value: f.languages.map(names.language).join('、') })
   if (f.roles.length) out.push({ key: 'roles', label: '位置', value: f.roles.map(names.role).join('、') })
-  if (f.heroes.length) out.push({ key: 'heroes', label: '英雄', value: f.heroes.join('、') })
+  if (f.heroes.length) out.push({ key: 'heroes', label: '英雄', value: f.heroes.map(heroName).join('、') })
   if (f.whitelist === 'only') out.push({ key: 'whitelist', label: '白名单', value: '只看' })
   if (f.whitelist === 'exclude') out.push({ key: 'whitelist', label: '白名单', value: '排除' })
   return out

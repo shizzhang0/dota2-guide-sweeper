@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { SvelteSet } from 'svelte/reactivity'
   import { patchFreshness, patchMajor, rangeIds, type Freshness } from './filters'
+  import { heroName } from './heroes'
   import { formatAge, formatCount, formatDate, languageLabel, roleLabel } from './format'
   import type { Guide } from './types'
 
@@ -97,7 +98,7 @@
     return days >= 365 ? 'stale' : days >= 180 ? 'mid' : ''
   }
 
-  const subline = (g: Guide) => [g.hero, g.role ? roleLabel(g.role) : null].filter(Boolean).join(' · ')
+  const subline = (g: Guide) => [g.hero ? heroName(g.hero) : null, g.role ? roleLabel(g.role) : null].filter(Boolean).join(' · ')
 </script>
 
 <div class="table-wrap">
@@ -165,7 +166,7 @@
             <div class="title-cell">
               <div class="stack">
                 <span class="title" title={g.title}>{g.title}</span>
-                <span class="sub">
+                <span class="sub" title={g.hero ?? undefined}>
                   {#if g.language}<span class="lang">{languageLabel(g.language)}</span>{/if}{sub}
                 </span>
               </div>
