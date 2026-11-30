@@ -71,8 +71,8 @@ export interface BackupFile {
 /** 与 src-tauri/src/lib.rs 的 BatchOutcome 对应 */
 export interface BatchOutcome {
   results: ItemResult[]
+  /** 取消订阅前写的备份；重新订阅时为 null */
   backup: BackupInfo | null
-  skippedWhitelisted: number
   cache: CacheFile
   refreshError: string | null
   /** 中途停止的原因（Steam 断开、连续失败） */

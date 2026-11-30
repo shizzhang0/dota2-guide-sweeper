@@ -1,42 +1,38 @@
 <script lang="ts">
   import type { SvelteSet } from 'svelte/reactivity'
-  import { patchFreshness, patchMajor, rangeIds, type Freshness } from './filters'
+  import { rangeIds } from './filters'
   import { heroName } from './heroes'
   import { formatAge, formatCount, formatDate, languageLabel, roleLabel } from './format'
   import type { Guide } from './types'
 
   let {
     guides,
-    newestMajor,
     now,
     selected,
-    whitelist,
-    onToggleWhitelist,
     onOpen,
+    emptyText,
   }: {
     guides: Guide[]
-    /** 全部订阅里最新的大版本，用来给版本号上色 */
-    newestMajor: string | null
     /** 当前时间（Unix 秒），算“多久前更新” */
     now: number
     selected: SvelteSet<number>
-    whitelist: ReadonlySet<number>
-    onToggleWhitelist: (id: number) => void
     onOpen: (id: number) => void
+    /** 列表为空时显示的话 */
+    emptyText: string
   } = $props()
 
-  type SortKey = 'patch' | 'title' | 'ownerName' | 'timeUpdated' | 'timeSubscribed' | 'upvotes'
+  type SortKey = 'patch' | 'title' | 'ownerName' | 'timeUpdated' | 'upvotes'
   const columns: { key: SortKey; label: string; cls: string }[] = [
     { key: 'patch', label: '版本', cls: 'col-patch' },
     { key: 'title', label: '指南', cls: 'col-title' },
     { key: 'ownerName', label: '作者', cls: 'col-author' },
     { key: 'timeUpdated', label: '更新', cls: 'col-age' },
-    { key: 'timeSubscribed', label: '订阅于', cls: 'col-date' },
     { key: 'upvotes', label: '点赞', cls: 'col-votes' },
   ]
-  const DESC_FIRST: SortKey[] = ['patch', 'timeUpdated', 'timeSubscribed', 'upvotes']
+  const DESC_FIRST: SortKey[] = ['patch', 'timeUpdated', 'upvotes']
 
-  let sortKey = $state<SortKey>('timeSubscribed')
+  // 默认按版本从新到旧：离分界最近、最可能还有用的排在前面，方便挑出来保留
+  let sortKey = $state<SortKey>('patch')
   let sortDesc = $state(true)
   /** Shift 连选的起点 */
   let anchor = $state<number | null>(null)
@@ -75,7 +71,7 @@
   }
 
   function onRowClick(e: MouseEvent, id: number) {
-    // 星标和打开链接的按钮自己处理
+    // 打开链接的按钮自己处理
     if ((e.target as HTMLElement).closest('button')) return
     const on = !selected.has(id)
     const ids = e.shiftKey ? rangeIds(order, anchor, id) : [id]
@@ -85,11 +81,6 @@
 
   function preventShiftTextSelect(e: MouseEvent) {
     if (e.shiftKey) e.preventDefault()
-  }
-
-  function freshness(patch: string | null): Freshness | 'none' {
-    const m = patchMajor(patch)
-    return m && newestMajor ? patchFreshness(m, newestMajor) : 'none'
   }
 
   /** 半年没更新偏旧，一年以上算过时 */
@@ -104,7 +95,7 @@
 <div class="table-wrap">
   <table>
     <colgroup>
-      <col class="col-check" /><col class="col-star" />
+      <col class="col-check" />
       {#each columns as col (col.key)}<col class={col.cls} />{/each}
     </colgroup>
     <thead>
@@ -118,7 +109,6 @@
             onchange={toggleAllVisible}
           />
         </th>
-        <th><span class="sr-only">白名单</span></th>
         {#each columns as col (col.key)}
           <th aria-sort={sortKey === col.key ? (sortDesc ? 'descending' : 'ascending') : 'none'}>
             <button type="button" class="sort" class:on={sortKey === col.key} onclick={() => toggleSort(col.key)}>
@@ -134,30 +124,14 @@
     <tbody>
       {#each sorted as g (g.id)}
         {@const isSel = selected.has(g.id)}
-        {@const listed = whitelist.has(g.id)}
         {@const sub = subline(g)}
         <tr class:sel={isSel} onclick={(e) => onRowClick(e, g.id)} onmousedown={preventShiftTextSelect}>
           <td class="check">
             <input type="checkbox" checked={isSel} aria-label="选择 {g.title}" />
           </td>
-          <td class="star-cell">
-            <button
-              type="button"
-              class="star"
-              class:on={listed}
-              title={listed ? '在白名单里，不会被取消订阅（点击移出）' : '加入白名单'}
-              aria-pressed={listed}
-              aria-label="白名单"
-              onclick={() => onToggleWhitelist(g.id)}
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true"
-                ><path d="M8 1.6 9.9 5.6 14.3 6.1 11 9.1 11.9 13.5 8 11.3 4.1 13.5 5 9.1 1.7 6.1 6.1 5.6Z" /></svg
-              >
-            </button>
-          </td>
           <td>
             {#if g.patch}
-              <span class="ptag {freshness(g.patch)} num">{g.patch}</span>
+              <span class="ptag num">{g.patch}</span>
             {:else}
               <span class="ptag none">—</span>
             {/if}
@@ -177,11 +151,10 @@
           </td>
           <td class="author" title={g.ownerName ?? g.owner}>{g.ownerName ?? '—'}</td>
           <td class="age {ageClass(g.timeUpdated)}" title={formatDate(g.timeUpdated)}>{formatAge(g.timeUpdated, now)}</td>
-          <td class="date num">{formatDate(g.timeSubscribed)}</td>
           <td class="votes num" title="赞 {g.upvotes} / 踩 {g.downvotes}">{formatCount(g.upvotes)}</td>
         </tr>
       {:else}
-        <tr class="empty-row"><td colspan="8">没有符合筛选条件的指南，试试去掉几个条件</td></tr>
+        <tr class="empty-row"><td colspan="6">{emptyText}</td></tr>
       {/each}
     </tbody>
   </table>
@@ -204,12 +177,10 @@
     table-layout: fixed;
   }
   .col-check { width: 40px; }
-  .col-star { width: 30px; }
   .col-patch { width: 76px; }
   .col-title { width: auto; }
   .col-author { width: 140px; }
   .col-age { width: 112px; }
-  .col-date { width: 100px; }
   .col-votes { width: 70px; }
 
   thead th {
@@ -252,7 +223,6 @@
     text-overflow: ellipsis;
   }
   td.check { padding-left: 13px; padding-right: 0; }
-  td.star-cell { padding: 0; text-align: center; }
   tbody tr { cursor: pointer; }
   tbody tr:hover td { background: var(--hover); }
   tbody tr.sel td { background: var(--sel-bg); }
@@ -269,9 +239,7 @@
     font-size: 13px;
     font-weight: 600;
   }
-  .ptag.fresh { color: var(--fresh); background: color-mix(in srgb, var(--fresh) 15%, transparent); }
-  .ptag.mid { color: var(--mid); background: color-mix(in srgb, var(--mid) 16%, transparent); }
-  .ptag.stale { color: var(--stale); background: color-mix(in srgb, var(--stale) 16%, transparent); }
+  .ptag:not(.none) { color: var(--stale); background: color-mix(in srgb, var(--stale) 16%, transparent); }
   .ptag.none { color: var(--faint); }
 
   .title-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -291,10 +259,9 @@
   .age { color: var(--muted); }
   .age.mid { color: var(--mid); }
   .age.stale { color: var(--stale); }
-  .date { color: var(--muted); }
   .votes { color: var(--ink); }
 
-  button.star, button.open {
+  button.open {
     display: inline-flex;
     padding: 4px;
     border: none;
@@ -303,15 +270,11 @@
     color: var(--faint);
     cursor: pointer;
   }
-  button.star svg, button.open svg { width: 15px; height: 15px; }
-  button.star svg { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
-  button.star.on { color: var(--star); }
-  button.star.on svg { fill: currentColor; }
+  button.open svg { width: 15px; height: 15px; }
   button.open { flex-shrink: 0; opacity: 0; }
   button.open svg { fill: none; stroke: currentColor; stroke-width: 1.4; }
   tr:hover button.open, button.open:focus-visible { opacity: 1; }
-  button.star:hover, button.open:hover { background: var(--raised); color: var(--ink); }
-  button.star.on:hover { color: var(--star); }
+  button.open:hover { background: var(--raised); color: var(--ink); }
 
   .empty-row td {
     height: auto;

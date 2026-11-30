@@ -2,23 +2,21 @@
   import { onMount } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
   import BackupsDialog from './lib/BackupsDialog.svelte'
-  import FilterPanel from './lib/FilterPanel.svelte'
   import GuideTable from './lib/GuideTable.svelte'
   import Modal from './lib/Modal.svelte'
   import SteamDialog from './lib/SteamDialog.svelte'
+  import VersionPicker from './lib/VersionPicker.svelte'
   import {
     isDotaRunning,
     isSteamRunning,
     loadCache,
-    loadWhitelist,
     openGuide,
     refreshList,
     resubscribe,
-    saveWhitelist,
     unsubscribe,
   } from './lib/api'
-  import { activeFilters, applyFilters, clearFilter, emptyFilters, patchMajors, ROLE_NONE } from './lib/filters'
-  import { formatAgo, formatDateTime, formatDuration, languageName, roleLabel } from './lib/format'
+  import { defaultCutoff, inRange, matchesKeyword, patchMajors, type Range } from './lib/filters'
+  import { formatAgo, formatDateTime, formatDuration } from './lib/format'
   import logo from '../src-tauri/icons/icon.svg'
   import type { BatchOutcome, CacheFile, Guide, Progress } from './lib/types'
 
@@ -28,15 +26,16 @@
   let busy = $state<'refresh' | 'unsubscribe' | 'subscribe' | null>(null)
   let progress = $state<Progress | null>(null)
   let error = $state<string | null>(null)
-  // 让“x 分钟前”和“超过 N 天没更新”定时刷新
+  // 让“x 分钟前”“x 个月前”定时刷新
   let now = $state(Date.now() / 1000)
 
-  let filters = $state(emptyFilters())
-  const whitelist = new SvelteSet<number>()
+  /** 用户选的清理范围；null 表示用默认的（见 defaultCutoff） */
+  let chosenRange = $state<Range | null>(null)
+  let keyword = $state('')
   const selected = new SvelteSet<number>()
 
   /** 确认框：要取消的指南 */
-  let confirm = $state<{ guides: Guide[]; skipped: number; dotaRunning: boolean } | null>(null)
+  let confirm = $state<{ guides: Guide[]; dotaRunning: boolean } | null>(null)
   /** 结果报告。guides 是操作前的快照，用来显示已经不在列表里的标题 */
   let report = $state<{ kind: 'unsubscribe' | 'subscribe'; outcome: BatchOutcome; guides: Map<number, Guide> } | null>(null)
   let showBackups = $state(false)
@@ -60,26 +59,40 @@
 
   const guides = $derived(cache?.guides ?? [])
   const subscribedIds = $derived(new Set(guides.map((g) => g.id)))
-  const filtered = $derived(applyFilters(guides, filters, whitelist, now))
-  const filteredIds = $derived(new Set(filtered.map((g) => g.id)))
-  const newestMajor = $derived(patchMajors(guides)[0]?.value ?? null)
-  const tags = $derived(
-    activeFilters(filters, {
-      language: languageName,
-      role: (r) => (r === ROLE_NONE ? '未标注' : roleLabel(r)),
-    }),
+  const range = $derived<Range>(chosenRange ?? { cutoff: defaultCutoff(guides).cutoff, includeUnknown: false })
+  /** 清理范围里的指南（还没按关键词过滤） */
+  const candidates = $derived(guides.filter((g) => inRange(g, range)))
+  const shown = $derived(candidates.filter((g) => matchesKeyword(g, keyword)))
+  const shownIds = $derived(new Set(shown.map((g) => g.id)))
+  const selectedHidden = $derived([...selected].filter((id) => !shownIds.has(id)).length)
+  const hasVersions = $derived(patchMajors(guides).length > 0)
+
+  const rangeText = $derived.by(() => {
+    const parts: string[] = []
+    if (range.cutoff) parts.push(`${range.cutoff} 及更早`)
+    if (range.includeUnknown) parts.push('没有版本号的')
+    return parts.join(' + ')
+  })
+  const emptyText = $derived(
+    keyword.trim()
+      ? '没有匹配这个关键词的指南'
+      : range.cutoff === null && !range.includeUnknown
+        ? '点上面的柱子，选出要清理的版本'
+        : '这个范围里没有指南',
   )
-  const selectedOutside = $derived([...selected].filter((id) => !filteredIds.has(id)).length)
-  const selectedListed = $derived([...selected].filter((id) => whitelist.has(id)).length)
-  /** 真正会被取消订阅的数量（白名单会跳过） */
-  const toUnsubscribe = $derived(selected.size - selectedListed)
+
+  /** 换清理范围：范围外的不再算选中 */
+  function setRange(cutoff: string | null, includeUnknown: boolean) {
+    chosenRange = { cutoff, includeUnknown }
+    for (const id of [...selected]) {
+      const g = guides.find((x) => x.id === id)
+      if (!g || !inRange(g, chosenRange)) selected.delete(id)
+    }
+  }
 
   onMount(() => {
-    Promise.all([loadCache(), loadWhitelist()])
-      .then(([c, wl]) => {
-        cache = c
-        wl.forEach((id) => whitelist.add(id))
-      })
+    loadCache()
+      .then((c) => (cache = c))
       .catch((e) => (error = String(e)))
       .finally(() => (loading = false))
     const timer = setInterval(() => (now = Date.now() / 1000), 30_000)
@@ -116,12 +129,11 @@
   }
 
   async function askUnsubscribe() {
-    const ids = [...selected].filter((id) => !whitelist.has(id))
     const byId = new Map(guides.map((g) => [g.id, g]))
-    const targets = ids.map((id) => byId.get(id)).filter((g): g is Guide => !!g)
+    const targets = [...selected].map((id) => byId.get(id)).filter((g): g is Guide => !!g)
     if (!targets.length) return
     if (!(await ensureSteam(`取消订阅 ${targets.length} 条`))) return
-    confirm = { guides: targets, skipped: selectedListed, dotaRunning: await isDotaRunning() }
+    confirm = { guides: targets, dotaRunning: await isDotaRunning() }
   }
 
   async function doUnsubscribe() {
@@ -152,26 +164,8 @@
     doResubscribe(targets, r.outcome.backup?.account?.steamId ?? null)
   }
 
-  /** 修改白名单并立即保存；保存失败时恢复原状 */
-  async function updateWhitelist(change: () => void) {
-    const before = [...whitelist]
-    change()
-    try {
-      await saveWhitelist([...whitelist])
-    } catch (e) {
-      whitelist.clear()
-      before.forEach((id) => whitelist.add(id))
-      error = `保存白名单失败：${e}`
-    }
-  }
-
-  const toggleWhitelist = (id: number) =>
-    updateWhitelist(() => (whitelist.has(id) ? whitelist.delete(id) : whitelist.add(id)))
-  const addSelectedToWhitelist = () => updateWhitelist(() => selected.forEach((id) => whitelist.add(id)))
-  const removeSelectedFromWhitelist = () => updateWhitelist(() => selected.forEach((id) => whitelist.delete(id)))
-
-  function selectAllFiltered() {
-    filtered.forEach((g) => selected.add(g.id))
+  function selectAllShown() {
+    shown.forEach((g) => selected.add(g.id))
   }
 
   async function open(id: number) {
@@ -242,62 +236,46 @@
 
   {#if cache && guides.length > 0}
     <div class="body" inert={busy !== null}>
-      <FilterPanel {guides} bind:filters whitelistCount={whitelist.size} />
+      <VersionPicker {guides} cutoff={range.cutoff} includeUnknown={range.includeUnknown} onChange={setRange} />
+
       <section class="list">
         <div class="toolbar">
-          {#if tags.length}
-            <span class="count num">{filtered.length}</span><span class="of">/ {guides.length} 条符合</span>
+          {#if rangeText}
+            <span class="count num">{candidates.length}</span>
+            <span class="of">条 · {rangeText}</span>
           {:else}
-            <span class="count num">{guides.length}</span><span class="of">条订阅</span>
+            <span class="of">{hasVersions ? '还没选要清理的版本' : '勾选上面的“也列出标题里没有版本号的”来清理'}</span>
           {/if}
-          <div class="tags">
-            {#each tags as t (t.key)}
-              <span class="tag">
-                {t.label} <strong>{t.value}</strong>
-                <button type="button" class="x" aria-label="去掉条件：{t.label}" onclick={() => (filters = clearFilter(filters, t.key))}>
-                  <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" /></svg>
-                </button>
-              </span>
-            {/each}
-            {#if tags.length > 1}
-              <button type="button" class="link" onclick={() => (filters = emptyFilters())}>全部清除</button>
-            {/if}
-          </div>
+          <div class="grow"></div>
+          <input type="search" class="search" placeholder="在列表里搜标题、作者、英雄" aria-label="搜索" bind:value={keyword} />
         </div>
 
         <GuideTable
-          guides={filtered}
-          {newestMajor}
+          guides={shown}
           {now}
           {selected}
-          {whitelist}
-          onToggleWhitelist={toggleWhitelist}
+          {emptyText}
           onOpen={open}
         />
 
         <div class="actionbar" class:active={selected.size > 0}>
           <div class="summary">
             {#if selected.size === 0}
-              <span class="muted">点击行选择，按住 Shift 连选</span>
+              <span class="muted">勾选要取消订阅的指南，按住 Shift 可以连选。取消前会自动备份，删错了可以恢复。</span>
             {:else}
               已选 <strong class="num">{selected.size}</strong> 条
-              {#if selectedOutside > 0}<span class="muted">· 其中 {selectedOutside} 条不在当前筛选结果里</span>{/if}
-              {#if selectedListed > 0}<span class="muted">· {selectedListed} 条在白名单里，会跳过</span>{/if}
+              {#if selectedHidden > 0}<span class="muted">· 其中 {selectedHidden} 条被搜索隐藏了</span>{/if}
             {/if}
           </div>
           <div class="actions">
-            <button type="button" onclick={selectAllFiltered} disabled={busy !== null || filtered.length === 0}>
-              全选 {filtered.length} 条
+            <button type="button" onclick={selectAllShown} disabled={busy !== null || shown.length === 0}>
+              全选 {shown.length} 条
             </button>
             {#if selected.size > 0}
               <button type="button" onclick={() => selected.clear()} disabled={busy !== null}>清空</button>
-              <button type="button" onclick={addSelectedToWhitelist} disabled={busy !== null}>加入白名单</button>
-              {#if selectedListed > 0}
-                <button type="button" onclick={removeSelectedFromWhitelist} disabled={busy !== null}>移出白名单</button>
-              {/if}
             {/if}
-            <button type="button" class="danger" onclick={askUnsubscribe} disabled={busy !== null || toUnsubscribe === 0}>
-              取消订阅{toUnsubscribe > 0 ? ` ${toUnsubscribe} 条` : ''}
+            <button type="button" class="danger" onclick={askUnsubscribe} disabled={busy !== null || selected.size === 0}>
+              取消订阅{selected.size > 0 ? ` ${selected.size} 条` : ''}
             </button>
           </div>
         </div>
@@ -333,7 +311,6 @@
       {/each}
       {#if c.guides.length > 8}<li class="muted">…等共 {c.guides.length} 条</li>{/if}
     </ul>
-    {#if c.skipped > 0}<p class="muted">另有 {c.skipped} 条在白名单里，会跳过。</p>{/if}
     <p>取消前会自动备份，可以在“备份与恢复”里随时撤销。</p>
     <p class="muted">
       预计需要{formatDuration(c.guides.length * 0.35 + 6)}。期间工具会连着 Steam，这时无法启动 Dota 2。
@@ -362,9 +339,6 @@
     </div>
     {#if r.outcome.aborted}
       <p class="warn">中途停止了：{r.outcome.aborted}。没做完的条目没有改动，确认 Steam 正常后可以重新选中再试。</p>
-    {/if}
-    {#if r.outcome.skippedWhitelisted > 0}
-      <p class="muted">{r.outcome.skippedWhitelisted} 条在白名单里，已跳过。</p>
     {/if}
     {#if failed.length > 0}
       <ul class="failures">
@@ -484,11 +458,12 @@
     flex: 1;
     min-height: 0;
     display: flex;
+    flex-direction: column;
   }
   .body[inert] { opacity: 0.55; }
   .list {
     flex: 1;
-    min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     padding: 0 20px;
@@ -503,42 +478,7 @@
   }
   .count { font-size: 24px; font-weight: 600; line-height: 1; }
   .of { color: var(--muted); white-space: nowrap; }
-  .tags {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    margin-left: 10px;
-    min-width: 0;
-  }
-  .tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    max-width: 320px;
-    padding: 1px 2px 1px 8px;
-    border-radius: 2px;
-    background: var(--raised);
-    color: var(--muted);
-    font-size: 12.5px;
-    white-space: nowrap;
-  }
-  .tag strong {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: var(--ink);
-    font-weight: 600;
-  }
-  .tag .x {
-    display: inline-flex;
-    padding: 3px;
-    border: none;
-    background: none;
-    color: var(--faint);
-  }
-  .tag .x:hover { background: var(--line); color: var(--ink); }
-  .tag .x svg { width: 10px; height: 10px; stroke: currentColor; stroke-width: 1.5; }
-  .tags :global(button.link) { font-size: 12.5px; margin-left: 4px; }
+  .search { width: 280px; flex-shrink: 0; align-self: center; }
 
   .actionbar {
     display: flex;

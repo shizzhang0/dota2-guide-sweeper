@@ -3,7 +3,6 @@ pub mod cache;
 pub mod guide;
 pub mod protocol;
 mod steam;
-mod whitelist;
 pub mod worker;
 mod worker_client;
 
@@ -54,8 +53,6 @@ struct BatchOutcome {
     results: Vec<ItemResult>,
     /// 取消订阅前写的备份；重新订阅时为空
     backup: Option<BackupInfo>,
-    /// 因为在白名单里而跳过的数量
-    skipped_whitelisted: usize,
     /// 操作后的最新列表
     cache: CacheFile,
     /// 操作后重新拉列表失败时的原因（这时 cache 是根据结果推算的）
@@ -112,7 +109,7 @@ async fn refresh_list(app: AppHandle, busy: State<'_, WorkerBusy>) -> Result<Cac
     fetch_and_cache(&app).await
 }
 
-/// 批量取消订阅：过滤白名单 → 写备份 → 逐条取消 → 重新拉列表核对。
+/// 批量取消订阅：写备份 → 逐条取消 → 重新拉列表核对。
 #[tauri::command]
 async fn unsubscribe(
     app: AppHandle,
@@ -121,20 +118,15 @@ async fn unsubscribe(
 ) -> Result<BatchOutcome, String> {
     let _guard = BusyGuard::acquire(&busy)?;
 
-    // 前端已经排除过白名单，这里再排除一次，防止界面状态和文件不一致
-    let listed: HashSet<u64> = whitelist::load(&app)?.into_iter().collect();
     let requested: Vec<u64> = dedup(ids);
-    let skipped_whitelisted = requested.iter().filter(|id| listed.contains(id)).count();
-
     let old = cache::load(&app)?.ok_or("还没有订阅列表，请先刷新")?;
     let by_id: HashMap<u64, &guide::Guide> = old.guides.iter().map(|g| (g.id, g)).collect();
     let targets: Vec<guide::Guide> = requested
         .iter()
-        .filter(|id| !listed.contains(id))
         .filter_map(|id| by_id.get(id).map(|g| (*g).clone()))
         .collect();
     if targets.is_empty() {
-        return Err("没有需要取消的指南（选中的都在白名单里，或已不在订阅列表中）".into());
+        return Err("选中的指南都已不在订阅列表中，请先刷新".into());
     }
 
     // 先备份，备份失败就不动订阅
@@ -162,7 +154,7 @@ async fn unsubscribe(
         }
     };
 
-    Ok(BatchOutcome { results, backup: Some(backup), skipped_whitelisted, cache, refresh_error, aborted })
+    Ok(BatchOutcome { results, backup: Some(backup), cache, refresh_error, aborted })
 }
 
 /// 重新订阅（撤销）：逐条订阅 → 重新拉列表核对。
@@ -197,7 +189,7 @@ async fn resubscribe(
         }
     };
 
-    Ok(BatchOutcome { results, backup: None, skipped_whitelisted: 0, cache, refresh_error, aborted })
+    Ok(BatchOutcome { results, backup: None, cache, refresh_error, aborted })
 }
 
 fn dedup(ids: Vec<u64>) -> Vec<u64> {
@@ -213,16 +205,6 @@ fn list_backups(app: AppHandle) -> Result<Vec<BackupInfo>, String> {
 #[tauri::command]
 fn load_backup(app: AppHandle, name: String) -> Result<BackupFile, String> {
     backup::load(&app, &name)
-}
-
-#[tauri::command]
-fn load_whitelist(app: AppHandle) -> Result<Vec<u64>, String> {
-    whitelist::load(&app)
-}
-
-#[tauri::command]
-fn save_whitelist(app: AppHandle, ids: Vec<u64>) -> Result<(), String> {
-    whitelist::save(&app, ids)
 }
 
 /// Dota 2 是否正在运行（运行中取消订阅，游戏里的指南列表可能要重启游戏才更新）
@@ -288,8 +270,6 @@ pub fn run() {
             resubscribe,
             list_backups,
             load_backup,
-            load_whitelist,
-            save_whitelist,
             is_dota_running,
             is_steam_running,
             launch_steam,
