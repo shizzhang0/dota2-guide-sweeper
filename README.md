@@ -38,6 +38,11 @@
 - 需要 Windows 10/11（自带 WebView2）。`steam_api64.dll` 必须和 exe 放在同一个文件夹。
 - 程序没有付费签名，第一次运行时 Windows 可能提示"已保护你的电脑"，点"更多信息" → "仍要运行"。
 - 同一时间只能开一个窗口，再次打开会切回已有的窗口。
+- 刷新、取消订阅的那几秒到几分钟里，工具连着 Steam，这时启动不了 Dota 2；做完就不影响了。
+- 缓存、白名单和备份存在 `%APPDATA%\io.github.shizzhang0.dota2-guide-sweeper\`。
+  不想用了，删掉程序文件夹和这个数据目录即可，不会在系统里留下别的东西。
+
+项目主页：<https://github.com/shizzhang0/dota2-guide-sweeper>
 
 ## 工作方式
 
