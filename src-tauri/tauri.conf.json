@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Dota 2 指南订阅清理",
+        "title": "dota2 guide sweeper",
         "width": 1360,
         "height": 840,
         "minWidth": 1100,
