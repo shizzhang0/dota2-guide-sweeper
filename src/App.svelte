@@ -194,10 +194,6 @@
     doResubscribe(targets, r.outcome.backup?.account?.steamId ?? null)
   }
 
-  function selectAllShown() {
-    shown.forEach((g) => selected.add(g.id))
-  }
-
   async function open(id: number) {
     try {
       await openGuide(id)
@@ -291,16 +287,13 @@
         <div class="actionbar" class:active={selected.size > 0}>
           <div class="summary">
             {#if selected.size === 0}
-              <span class="muted">勾选要取消订阅的指南，按住 Shift 可以连选。取消前会自动备份，删错了可以恢复。</span>
+              <span class="muted">勾选要取消订阅的指南：表头的勾选框可以全选，按住 Shift 可以连选。取消前会自动备份，删错了可以恢复。</span>
             {:else}
               已选 <strong class="num">{selected.size}</strong> 条
               {#if selectedHidden > 0}<span class="muted">· 其中 {selectedHidden} 条被搜索隐藏了</span>{/if}
             {/if}
           </div>
           <div class="actions">
-            <button type="button" onclick={selectAllShown} disabled={busy !== null || shown.length === 0}>
-              全选 {shown.length} 条
-            </button>
             {#if selected.size > 0}
               <button type="button" onclick={() => selected.clear()} disabled={busy !== null}>清空</button>
             {/if}
