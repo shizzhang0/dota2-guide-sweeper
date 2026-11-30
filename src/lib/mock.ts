@@ -49,6 +49,8 @@ export function mockCache(): CacheFile | null {
 }
 
 export async function mockRefresh(onProgress: (p: Progress) => void): Promise<CacheFile> {
+  await sleep(300)
+  if (!steamLoggedIn()) throw new Error(NOT_LOGGED_IN)
   const total = subscribed.size
   for (let done = 0; done < total; done += 50) {
     onProgress({ stage: 'details', done, total })
@@ -103,8 +105,13 @@ export async function mockLoadBackup(name: string): Promise<BackupFile> {
   return b
 }
 
-// 假的 Steam：一开始没运行，“启动”后 2 秒进程出现，再过 3 秒登录就绪
-let steamStartedAt: number | null = null
+// 假的 Steam：一开始没运行，“启动”后 2 秒进程出现，再过 3 秒登录就绪。
+// 网址加 ?steam=running 表示打开时 Steam 已经登录好；?steam=login 表示开着但还要 3 秒才登录好
+const NOT_LOGGED_IN = 'Steam 客户端没有登录（或处于离线模式），请登录后再试'
+const steamParam = new URLSearchParams(location.search).get('steam')
+let steamStartedAt: number | null =
+  steamParam === 'running' ? Date.now() - 10_000 : steamParam === 'login' ? Date.now() - 2_000 : null
+const steamLoggedIn = () => steamStartedAt !== null && Date.now() - steamStartedAt >= 5000
 
 export async function mockSteamRunning(): Promise<boolean> {
   return steamStartedAt !== null && Date.now() - steamStartedAt > 2000
@@ -115,8 +122,11 @@ export async function mockLaunchSteam(): Promise<void> {
 }
 
 export async function mockSteamReady() {
-  if (steamStartedAt === null || Date.now() - steamStartedAt < 5000) {
-    throw new Error('Steam 客户端没有登录（或处于离线模式），请登录后再试')
-  }
+  if (!steamLoggedIn()) throw new Error(NOT_LOGGED_IN)
   return ACCOUNT
+}
+
+/** 浏览器里退不了，重新加载页面代替（假的 Steam 会回到没运行的状态） */
+export async function mockQuit(): Promise<void> {
+  location.reload()
 }

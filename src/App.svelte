@@ -39,22 +39,63 @@
   /** 结果报告。guides 是操作前的快照，用来显示已经不在列表里的标题 */
   let report = $state<{ kind: 'unsubscribe' | 'subscribe'; outcome: BatchOutcome; guides: Map<number, Guide> } | null>(null)
   let showBackups = $state(false)
-  /** Steam 没开时弹出的“启动 Steam”对话框；resolve(true) 表示已就绪、继续原来的操作 */
-  let steamGate = $state<{ label: string; resolve: (ok: boolean) => void } | null>(null)
+  /**
+   * Steam 没就绪时弹出的对话框：只能“启动 Steam”或“退出”，就绪后 resolve、继续原来的操作。
+   * label 是原来要做的操作；null 表示刚打开软件。
+   */
+  let steamGate = $state<{ label: string | null; resolve: () => void } | null>(null)
 
-  /** 要连 Steam 的操作先调这个：Steam 没运行就弹对话框，等它就绪或用户取消 */
-  async function ensureSteam(label: string): Promise<boolean> {
+  const waitForSteam = (label: string | null) => new Promise<void>((resolve) => (steamGate = { label, resolve }))
+
+  /** 要连 Steam 的操作先调这个：Steam 没在运行就弹对话框，等它就绪 */
+  async function ensureSteam(label: string): Promise<void> {
     try {
-      if (await isSteamRunning()) return true
+      if (await isSteamRunning()) return
     } catch {
-      return true // 查不了进程就不拦，交给后面的操作自己报错
+      return // 查不了进程就不拦，交给后面的操作自己报错
     }
-    return new Promise((resolve) => (steamGate = { label, resolve }))
+    await waitForSteam(label)
   }
 
-  function closeSteamGate(ok: boolean) {
-    steamGate?.resolve(ok)
+  function steamIsReady() {
+    steamGate?.resolve()
     steamGate = null
+  }
+
+  /** Steam 子进程报的“Steam 还没就绪”（连不上、没登录、离线模式），见 worker.rs */
+  const steamNotReady = (msg: string) => msg.includes('连接 Steam 失败') || msg.includes('没有登录')
+
+  /**
+   * 刚打开软件：Steam 没在运行就先等它；在运行就直接刷新列表（只连一次 Steam）。
+   * 刷新时发现还没登录（或离线模式），就弹对话框等登录，登录好再刷新。
+   */
+  async function startup() {
+    let running = true
+    try {
+      running = await isSteamRunning()
+    } catch {
+      // 查不了进程就不拦，刷新时自己会报错
+    }
+    if (!running) await waitForSteam(null)
+    for (;;) {
+      busy = 'refresh'
+      progress = null
+      error = null
+      try {
+        applyCache(await refreshList(onProgress))
+        return
+      } catch (e) {
+        const msg = String(e)
+        if (!steamNotReady(msg)) {
+          error = msg
+          return
+        }
+      } finally {
+        busy = null
+        progress = null
+      }
+      await waitForSteam(null)
+    }
   }
 
   const guides = $derived(cache?.guides ?? [])
@@ -94,7 +135,10 @@
     loadCache()
       .then((c) => (cache = c))
       .catch((e) => (error = String(e)))
-      .finally(() => (loading = false))
+      .finally(() => {
+        loading = false
+        startup()
+      })
     const timer = setInterval(() => (now = Date.now() / 1000), 30_000)
     return () => clearInterval(timer)
   })
@@ -123,7 +167,7 @@
   const onProgress = (p: Progress) => (progress = p)
 
   async function refresh() {
-    if (!(await ensureSteam('刷新列表'))) return
+    await ensureSteam('刷新列表')
     const c = await runSteam('refresh', () => refreshList(onProgress))
     if (c) applyCache(c)
   }
@@ -132,7 +176,7 @@
     const byId = new Map(guides.map((g) => [g.id, g]))
     const targets = [...selected].map((id) => byId.get(id)).filter((g): g is Guide => !!g)
     if (!targets.length) return
-    if (!(await ensureSteam(`取消订阅 ${targets.length} 条`))) return
+    await ensureSteam(`取消订阅 ${targets.length} 条`)
     confirm = { guides: targets, dotaRunning: await isDotaRunning() }
   }
 
@@ -149,7 +193,7 @@
   async function doResubscribe(targets: Guide[], account: string | null) {
     report = null
     showBackups = false
-    if (!(await ensureSteam(`重新订阅 ${targets.length} 条`))) return
+    await ensureSteam(`重新订阅 ${targets.length} 条`)
     const outcome = await runSteam('subscribe', () => resubscribe(targets.map((g) => g.id), account, onProgress))
     if (!outcome) return
     applyCache(outcome.cache)
@@ -162,10 +206,6 @@
     const r = report
     const targets = r.outcome.results.filter((x) => x.ok).map((x) => r.guides.get(x.id)!).filter(Boolean)
     doResubscribe(targets, r.outcome.backup?.account?.steamId ?? null)
-  }
-
-  function selectAllShown() {
-    shown.forEach((g) => selected.add(g.id))
   }
 
   async function open(id: number) {
@@ -261,16 +301,13 @@
         <div class="actionbar" class:active={selected.size > 0}>
           <div class="summary">
             {#if selected.size === 0}
-              <span class="muted">勾选要取消订阅的指南，按住 Shift 可以连选。取消前会自动备份，删错了可以恢复。</span>
+              <span class="muted">勾选要取消订阅的指南：表头的勾选框可以全选，按住 Shift 可以连选。取消前会自动备份，删错了可以恢复。</span>
             {:else}
               已选 <strong class="num">{selected.size}</strong> 条
               {#if selectedHidden > 0}<span class="muted">· 其中 {selectedHidden} 条被搜索隐藏了</span>{/if}
             {/if}
           </div>
           <div class="actions">
-            <button type="button" onclick={selectAllShown} disabled={busy !== null || shown.length === 0}>
-              全选 {shown.length} 条
-            </button>
             {#if selected.size > 0}
               <button type="button" onclick={() => selected.clear()} disabled={busy !== null}>清空</button>
             {/if}
@@ -371,8 +408,7 @@
 {#if steamGate}
   <SteamDialog
     actionLabel={steamGate.label}
-    onReady={() => closeSteamGate(true)}
-    onCancel={() => closeSteamGate(false)}
+    onReady={steamIsReady}
   />
 {/if}
 

@@ -1,18 +1,25 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import Modal from './Modal.svelte'
-  import { isSteamRunning, launchSteam, steamReady } from './api'
+  import { isSteamRunning, launchSteam, quitApp, steamReady } from './api'
 
   let {
     actionLabel,
     onReady,
-    onCancel,
   }: {
-    /** 用户刚才要做的操作，如“刷新列表”，Steam 就绪后会自动继续 */
-    actionLabel: string
+    /** 用户刚才要做的操作，如“刷新列表”，Steam 就绪后会自动继续；null 表示刚打开软件 */
+    actionLabel: string | null
     onReady: () => void
-    onCancel: () => void
   } = $props()
+
+  // 工具离了 Steam 什么也做不了，所以这里只有“启动 Steam”和“退出”，Esc 也关不掉
+  let quitting = $state(false)
+  async function quit() {
+    quitting = true
+    await quitApp()
+  }
+
+  const continueText = $derived(actionLabel ? `会自动继续“${actionLabel}”` : '会自动刷新列表')
 
   const POLL_MS = 2000
   /** 等这么久还没就绪就提示一下（用户可能卡在登录窗口） */
@@ -67,10 +74,14 @@
   }
 </script>
 
-<Modal title="需要先打开 Steam" onClose={onCancel}>
+<Modal title="需要先打开 Steam" onClose={() => {}} closable={false}>
   {#if phase === 'idle'}
-    <p>“{actionLabel}”要通过 Steam 客户端操作，但 Steam 现在没有运行。</p>
-    <p class="muted">点“启动 Steam”，登录好后会自动继续。你自己打开 Steam 也可以，这里会自动发现。</p>
+    {#if actionLabel}
+      <p>“{actionLabel}”要通过 Steam 客户端操作，但 Steam 现在没有运行。</p>
+    {:else}
+      <p>这个工具要通过 Steam 客户端读取和取消订阅，Steam 现在没有运行。</p>
+    {/if}
+    <p class="muted">点“启动 Steam”，登录好后{continueText}。你自己打开 Steam 也可以，这里会自动发现。</p>
   {:else}
     <div class="waiting" role="status">
       <span class="spinner" aria-hidden="true"></span>
@@ -85,7 +96,7 @@
     </div>
     <p class="muted">
       {#if phase === 'login'}
-        如果弹出了 Steam 登录窗口，请在那里登录。登录好后会自动继续“{actionLabel}”。
+        如果弹出了 Steam 登录窗口，请在那里登录。登录好后{continueText}。
       {:else}
         Steam 启动后会自动最小化到托盘。
       {/if}
@@ -99,7 +110,7 @@
   {#if launchError}<p class="error-box" role="alert">{launchError}</p>{/if}
 
   {#snippet actions()}
-    <button type="button" onclick={onCancel}>取消</button>
+    <button type="button" onclick={quit} disabled={quitting}>退出</button>
     {#if phase === 'idle'}
       <!-- 这里的主要操作就是启动，回车直接启动 -->
       <!-- svelte-ignore a11y_autofocus -->

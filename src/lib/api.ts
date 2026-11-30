@@ -82,6 +82,12 @@ export async function steamReady(): Promise<Account> {
   return invoke<Account>('steam_ready')
 }
 
+/** 退出程序 */
+export async function quitApp(): Promise<void> {
+  if (useMock) return (await mock()).mockQuit()
+  return invoke('quit_app')
+}
+
 /** 用系统默认浏览器打开指南的创意工坊页面 */
 export async function openGuide(id: number): Promise<void> {
   if (useMock) {
