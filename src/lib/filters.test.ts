@@ -7,6 +7,9 @@ import {
   isEmpty,
   patchMajor,
   patchMajors,
+  activeFilters,
+  clearFilter,
+  patchFreshness,
   rangeIds,
   ROLE_NONE,
   type Filters,
@@ -72,6 +75,7 @@ describe('applyFilters', () => {
     expect(run(gs, { keyword: 'immortal' })).toEqual([1])
     expect(run(gs, { keyword: 'pudge' })).toEqual([2])
     expect(run(gs, { keyword: '  狮子 ' })).toEqual([3])
+    expect(run(gs, { keyword: '莱恩' })).toEqual([1, 3])
   })
 
   it('英雄、语言多选', () => {
@@ -87,8 +91,9 @@ describe('applyFilters', () => {
   })
 
   it('版本：早于某个大版本时不包括没有版本号的', () => {
-    expect(run(gs, { patch: { kind: 'before', major: '7.42' } })).toEqual([2, 4])
-    expect(run(gs, { patch: { kind: 'before', major: '7.41' } })).toEqual([2])
+    expect(run(gs, { patch: { kind: 'upTo', major: '7.42' } })).toEqual([1, 2, 4])
+    expect(run(gs, { patch: { kind: 'upTo', major: '7.41' } })).toEqual([2, 4])
+    expect(run(gs, { patch: { kind: 'upTo', major: '7.40' } })).toEqual([2])
     expect(run(gs, { patch: { kind: 'unknown' } })).toEqual([3])
   })
 
@@ -134,5 +139,42 @@ describe('rangeIds', () => {
   })
   it('目标不在列表里时为空', () => {
     expect(rangeIds(order, 20, 99)).toEqual([])
+  })
+})
+
+describe('patchFreshness', () => {
+  it('同大版本算新，落后 1 个一般，2 个以上过时', () => {
+    expect(patchFreshness('7.42', '7.42')).toBe('fresh')
+    expect(patchFreshness('7.41', '7.42')).toBe('mid')
+    expect(patchFreshness('7.40', '7.42')).toBe('stale')
+    expect(patchFreshness('6.88', '7.42')).toBe('stale')
+  })
+})
+
+describe('activeFilters / clearFilter', () => {
+  const names = { language: (v: string) => v.toUpperCase(), role: (v: string) => `R:${v}` }
+  it('没有条件时为空', () => {
+    expect(activeFilters(emptyFilters(), names)).toEqual([])
+  })
+  it('列出每个条件，去掉一个不影响其余', () => {
+    const f: Filters = {
+      ...emptyFilters(),
+      keyword: ' lion ',
+      patch: { kind: 'upTo', major: '7.40' },
+      staleDays: 365,
+      languages: ['en', 'ru'],
+      whitelist: 'exclude',
+    }
+    expect(activeFilters(f, names).map((x) => `${x.label}:${x.value}`)).toEqual([
+      '关键词:lion',
+      '版本:7.40 及更早',
+      '没更新:1 年以上',
+      '语言:EN、RU',
+      '白名单:排除',
+    ])
+    const g = clearFilter(f, 'languages')
+    expect(g.languages).toEqual([])
+    expect(g.patch).toEqual({ kind: 'upTo', major: '7.40' })
+    expect(f.languages).toEqual(['en', 'ru'])
   })
 })

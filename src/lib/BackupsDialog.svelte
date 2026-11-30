@@ -4,6 +4,7 @@
   import Modal from './Modal.svelte'
   import { listBackups, loadBackup } from './api'
   import { formatDateTime } from './format'
+  import { heroName } from './heroes'
   import type { Account, BackupFile, BackupInfo, Guide } from './types'
 
   let {
@@ -70,7 +71,7 @@
 
 <Modal title="备份与恢复" wide {onClose}>
   <p class="hint">每次批量取消订阅前都会自动备份。误删了的话，在这里勾选后重新订阅。</p>
-  {#if error}<div class="error" role="alert">{error}</div>{/if}
+  {#if error}<div class="error-box spaced" role="alert">{error}</div>{/if}
 
   {#if backups && backups.length === 0}
     <div class="empty">还没有备份。执行过一次取消订阅后，这里就会出现。</div>
@@ -93,7 +94,7 @@
       <div class="detail">
         {#if file}
           {#if otherAccount(file.account)}
-            <div class="error">
+            <div class="error-box spaced">
               这份备份属于账号「{file.account?.name}」，和当前列表的账号不一致。要恢复的话，请先在 Steam 里切换到那个账号并刷新列表。
             </div>
           {/if}
@@ -120,7 +121,7 @@
                   checked={checked.has(g.id)}
                   onchange={() => (checked.has(g.id) ? checked.delete(g.id) : checked.add(g.id))}
                 />
-                <span class="hero">{g.hero ?? '—'}</span>
+                <span class="hero" title={g.hero ?? undefined}>{g.hero ? heroName(g.hero) : '—'}</span>
                 <span class="title" title={g.title}>{g.title}</span>
                 <span class="status">{back ? '已订阅' : '未订阅'}</span>
               </label>
@@ -140,63 +141,65 @@
 </Modal>
 
 <style>
-  .hint { margin: 0 0 12px; color: var(--text-muted); }
-  .error {
-    margin-bottom: 12px;
-    padding: 8px 10px;
-    border-radius: 6px;
-    background: var(--danger-bg);
-    color: var(--danger-text);
-  }
-  .empty { padding: 32px 0; text-align: center; color: var(--text-muted); }
+  .hint { margin: 0 0 14px; color: var(--muted); }
+  .spaced { margin-bottom: 12px; }
+  .empty { padding: 40px 0; text-align: center; color: var(--muted); }
   .layout {
     display: grid;
-    grid-template-columns: 200px 1fr;
-    gap: 14px;
-    height: min(440px, calc(100vh - 260px));
+    grid-template-columns: 210px 1fr;
+    gap: 16px;
+    height: min(440px, calc(100vh - 280px));
   }
   .list {
     margin: 0;
-    padding: 0;
+    padding: 0 10px 0 0;
     list-style: none;
     overflow-y: auto;
-    border-right: 1px solid var(--border);
-    padding-right: 10px;
+    border-right: 1px solid var(--line);
   }
   .list button {
     display: flex;
     justify-content: space-between;
+    align-items: center;
     width: 100%;
     margin-bottom: 4px;
+    padding: 7px 10px;
     border-color: transparent;
+    background: transparent;
     text-align: left;
   }
-  .list button.on { border-color: var(--accent); background: var(--row-selected); }
-  .when { display: flex; flex-direction: column; min-width: 0; }
+  .list button.on {
+    border-color: transparent;
+    background: var(--sel-bg);
+    box-shadow: inset 3px 0 0 var(--gold);
+  }
+  .when { display: flex; flex-direction: column; min-width: 0; font-variant-numeric: tabular-nums; }
   .other { font-size: 11px; color: var(--danger-text); overflow: hidden; text-overflow: ellipsis; }
   .detail { display: flex; flex-direction: column; min-height: 0; }
   .detail-head {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--border);
+    padding: 0 4px 8px;
+    border-bottom: 1px solid var(--line);
   }
   .rows { flex: 1; overflow-y: auto; }
   .row, .check {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     cursor: pointer;
   }
   .row {
-    padding: 5px 2px;
-    border-bottom: 1px solid var(--border-subtle);
+    padding: 7px 4px;
+    border-bottom: 1px solid var(--line-soft);
   }
-  .row.back { color: var(--text-muted); cursor: default; }
-  input[type='checkbox'] { margin: 0; accent-color: var(--accent); }
-  .hero { width: 120px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row:hover { background: var(--hover); }
+  .row.back { color: var(--faint); cursor: default; }
+  .row.back:hover { background: none; }
+  .hero { width: 120px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
   .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .status { width: 56px; flex-shrink: 0; text-align: right; font-size: 12px; color: var(--text-muted); }
-  .muted { color: var(--text-muted); font-size: 12px; }
+  .status { width: 56px; flex-shrink: 0; text-align: right; font-size: 12px; color: var(--muted); }
+  .row:not(.back) .status { color: var(--gold); }
+  .muted { color: var(--muted); font-size: 12px; }
 </style>

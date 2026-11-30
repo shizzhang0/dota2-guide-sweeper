@@ -1,58 +1,60 @@
-:root {
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --text: #1d2129;
-  --text-muted: #667085;
-  --border: #dfe3e8;
-  --border-subtle: #eef0f3;
-  --row-hover: #f2f5fa;
-  --row-selected: #fdeeeb;
-  --row-selected-hover: #fbe3de;
-  --chip: #eceff3;
-  --accent: #c23c2a;
-  --accent-hover: #a83223;
-  --accent-text: #ffffff;
-  --positive: #2f7d4f;
-  --star: #d99a00;
-  --info-bg: #eef4ff;
-  --info-text: #1f3a68;
-  --danger-bg: #fdecea;
-  --danger-text: #8a1c12;
-  --warn-bg: #fff6e0;
-  --warn-text: #6b4a00;
+/*
+ * 「夜战」主题（2026-11-30 和用户定）：深色底，配色借 Dota 2 的天辉 / 夜魇——
+ * 金色表示“选中、主要操作”，绿 → 褐 → 红表示指南从新到旧，红色还表示取消订阅。
+ * 只有深色一套，不跟随系统浅色。
+ * 拉丁字母和数字用 Barlow Semi Condensed（打包在程序里，离线可用），中文落到微软雅黑。
+ */
+@import '@fontsource/barlow-semi-condensed/latin-400.css';
+@import '@fontsource/barlow-semi-condensed/latin-500.css';
+@import '@fontsource/barlow-semi-condensed/latin-600.css';
+@import '@fontsource/barlow-semi-condensed/latin-700.css';
 
-  color-scheme: light dark;
-  font-family: 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
+:root {
+  /* 底色从深到浅：凹陷（输入框）< 页面 < 面板 < 浮起（操作栏、对话框） */
+  --sunken: #0f1317;
+  --bg: #13171d;
+  --surface: #1a1f26;
+  --raised: #222831;
+  --line: #2c333d;
+  --line-soft: #21272f;
+  --hover: #20262e;
+
+  --ink: #e8e2d4;
+  --muted: #929aa5;
+  --faint: #5f6771;
+
+  /* 金色：选中、主要操作 */
+  --gold: #c9a45c;
+  --gold-hover: #d8b36b;
+  --gold-ink: #1a1508;
+  --sel-bg: #2b281e;
+  --sel-hover: #332f22;
+  --star: #e0b85a;
+
+  /* 指南新旧 */
+  --fresh: #74b04f;
+  --mid: #a29270;
+  --stale: #c9573f;
+
+  /* 取消订阅、错误 */
+  --danger: #b9372a;
+  --danger-hover: #cc4434;
+  --danger-ink: #fff3ea;
+  --danger-bg: #3a201c;
+  --danger-text: #f2b4a8;
+  --warn-bg: #352d1a;
+  --warn-text: #ecd391;
+
+  --radius: 3px;
+  --font: 'Barlow Semi Condensed', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
+
+  color-scheme: dark;
+  font-family: var(--font);
   font-size: 14px;
   line-height: 1.45;
-  color: var(--text);
+  color: var(--ink);
   background: var(--bg);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #15171a;
-    --surface: #1d2024;
-    --text: #e7e9ec;
-    --text-muted: #9aa1ab;
-    --border: #30353c;
-    --border-subtle: #262a30;
-    --row-hover: #23272d;
-    --row-selected: #3a2420;
-    --row-selected-hover: #452a25;
-    --chip: #2b3037;
-    --accent: #e0533f;
-    --accent-hover: #f06a56;
-    --accent-text: #ffffff;
-    --positive: #5cc28a;
-    --star: #f2c14e;
-    --info-bg: #1c2a40;
-    --info-text: #c7d8f5;
-    --danger-bg: #3a1d1a;
-    --danger-text: #f4b8b0;
-    --warn-bg: #3a3018;
-    --warn-text: #f2d898;
-  }
+  scrollbar-color: var(--line) transparent;
 }
 
 * { box-sizing: border-box; }
@@ -62,33 +64,124 @@ body {
   background: var(--bg);
 }
 
+::selection { background: color-mix(in srgb, var(--gold) 40%, transparent); }
+
+.num { font-variant-numeric: tabular-nums; }
+
+/* 按钮：默认是描边按钮；.primary 金色主操作；.danger 红色（只给取消订阅） */
 button {
   font: inherit;
-  padding: 5px 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
   background: var(--surface);
-  color: var(--text);
+  color: var(--ink);
   cursor: pointer;
   white-space: nowrap;
 }
-button:hover:not(:disabled) { background: var(--row-hover); }
-button:disabled { opacity: 0.5; cursor: default; }
-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:hover:not(:disabled) { background: var(--hover); border-color: #3a424e; }
+button:disabled { opacity: 0.4; cursor: default; }
+button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 button.primary {
   border-color: transparent;
-  background: var(--accent);
-  color: var(--accent-text);
+  background: var(--gold);
+  color: var(--gold-ink);
+  font-weight: 600;
 }
-button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+button.primary:hover:not(:disabled) { background: var(--gold-hover); border-color: transparent; }
+
+button.danger {
+  border-color: transparent;
+  background: var(--danger);
+  color: var(--danger-ink);
+  font-weight: 600;
+}
+button.danger:hover:not(:disabled) { background: var(--danger-hover); border-color: transparent; }
 
 button.link {
   border: none;
   background: none;
   padding: 0;
-  color: inherit;
+  color: var(--muted);
   text-decoration: underline;
-  cursor: pointer;
+  text-underline-offset: 2px;
 }
-button.link:hover:not(:disabled) { background: none; }
+button.link:hover:not(:disabled) { background: none; color: var(--ink); }
+
+/* 可切换的标签（筛选项）：aria-pressed 表示选中 */
+button.chip {
+  padding: 2px 9px;
+  font-size: 13px;
+  border-color: var(--line);
+  background: transparent;
+}
+button.chip .n { margin-left: 5px; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+button.chip[aria-pressed='true'],
+button.chip[aria-checked='true'] {
+  border-color: var(--gold);
+  background: var(--sel-bg);
+  color: var(--gold);
+  font-weight: 600;
+}
+button.chip[aria-pressed='true'] .n,
+button.chip[aria-checked='true'] .n { color: color-mix(in srgb, var(--gold) 70%, var(--bg)); }
+
+input[type='search'] {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--sunken);
+  color: var(--ink);
+  font: inherit;
+}
+input[type='search']::placeholder { color: var(--faint); }
+input[type='search']:focus { outline: none; border-color: var(--gold); }
+
+/* 复选框：金色方块 + 深色对勾 */
+input[type='checkbox'] {
+  appearance: none;
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  border: 1.5px solid var(--faint);
+  border-radius: 2px;
+  background: transparent center / 11px no-repeat;
+  cursor: pointer;
+  vertical-align: middle;
+}
+input[type='checkbox']:hover:not(:disabled) { border-color: var(--muted); }
+input[type='checkbox']:checked {
+  border-color: var(--gold);
+  background-color: var(--gold);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2 5 8.6 9.6 3.6' fill='none' stroke='%231a1508' stroke-width='1.8'/%3E%3C/svg%3E");
+}
+input[type='checkbox']:indeterminate {
+  border-color: var(--gold);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6h6' stroke='%23c9a45c' stroke-width='2'/%3E%3C/svg%3E");
+}
+input[type='checkbox']:disabled { opacity: 0.35; cursor: default; }
+input[type='checkbox']:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* 提示条 */
+.warn, .error-box {
+  padding: 8px 11px;
+  border-radius: var(--radius);
+}
+.warn { background: var(--warn-bg); color: var(--warn-text); }
+.error-box { background: var(--danger-bg); color: var(--danger-text); }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; }
+}
