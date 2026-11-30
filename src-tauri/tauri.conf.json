@@ -13,10 +13,10 @@
     "windows": [
       {
         "title": "Dota 2 指南订阅清理",
-        "width": 1180,
-        "height": 760,
-        "minWidth": 900,
-        "minHeight": 560,
+        "width": 1360,
+        "height": 840,
+        "minWidth": 1100,
+        "minHeight": 600,
         "resizable": true,
         "fullscreen": false
       }

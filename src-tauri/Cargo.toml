@@ -24,3 +24,5 @@ log = "0.4"
 tauri = { version = "2.13.0", features = [] }
 tauri-plugin-log = "2"
 steamworks = "0.13.1"
+regex = "1.13.2"
+tauri-plugin-opener = "2"
