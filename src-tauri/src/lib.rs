@@ -2,6 +2,7 @@ pub mod backup;
 pub mod cache;
 pub mod guide;
 pub mod protocol;
+mod steam;
 mod whitelist;
 pub mod worker;
 mod worker_client;
@@ -15,7 +16,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use backup::{BackupFile, BackupInfo};
 use cache::CacheFile;
-use protocol::{Event, ItemResult, Request, Stage};
+use protocol::{Account, Event, ItemResult, Request, Stage};
 
 /// 同一时间只允许一个 Steam 操作
 #[derive(Default)]
@@ -227,20 +228,33 @@ fn save_whitelist(app: AppHandle, ids: Vec<u64>) -> Result<(), String> {
 /// Dota 2 是否正在运行（运行中取消订阅，游戏里的指南列表可能要重启游戏才更新）
 #[tauri::command]
 async fn is_dota_running() -> bool {
-    tauri::async_runtime::spawn_blocking(|| {
-        let mut cmd = std::process::Command::new("tasklist");
-        cmd.args(["/FI", "IMAGENAME eq dota2.exe", "/NH", "/FO", "CSV"]);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        }
-        cmd.output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains("\"dota2.exe\""))
-            .unwrap_or(false)
-    })
-    .await
-    .unwrap_or(false)
+    tauri::async_runtime::spawn_blocking(|| steam::process_running("dota2.exe"))
+        .await
+        .unwrap_or(false)
+}
+
+/// Steam 客户端进程是否在运行。只看进程，不代表已经登录。
+#[tauri::command]
+async fn is_steam_running() -> bool {
+    tauri::async_runtime::spawn_blocking(|| steam::process_running("steam.exe"))
+        .await
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+fn launch_steam() -> Result<(), String> {
+    steam::launch()
+}
+
+/// Steam 是否已经登录、可以操作。会短暂启动一次 Steam 子进程（不到 1 秒）。
+/// 没就绪时返回 Err，内容是原因（没运行 / 没登录）。
+#[tauri::command]
+async fn steam_ready(app: AppHandle, busy: State<'_, WorkerBusy>) -> Result<Account, String> {
+    let _guard = BusyGuard::acquire(&busy)?;
+    match run_worker(&app, Request::Ping).await? {
+        Event::Ready { account } => Ok(account),
+        _ => Err("Steam 子进程返回了意外的结果".into()),
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -276,7 +290,10 @@ pub fn run() {
             load_backup,
             load_whitelist,
             save_whitelist,
-            is_dota_running
+            is_dota_running,
+            is_steam_running,
+            launch_steam,
+            steam_ready
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");

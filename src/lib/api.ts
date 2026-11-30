@@ -1,7 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { guideUrl } from './format'
-import type { BackupFile, BackupInfo, BatchOutcome, CacheFile, Progress } from './types'
+import type { Account, BackupFile, BackupInfo, BatchOutcome, CacheFile, Progress } from './types'
 
 /**
  * 在浏览器里直接打开 Vite 开发服务器时（没有 Tauri 后端），
@@ -62,6 +62,24 @@ export async function loadBackup(name: string): Promise<BackupFile> {
 export async function isDotaRunning(): Promise<boolean> {
   if (useMock) return false
   return invoke<boolean>('is_dota_running')
+}
+
+/** Steam 客户端进程是否在运行（只看进程，不代表已登录） */
+export async function isSteamRunning(): Promise<boolean> {
+  if (useMock) return (await mock()).mockSteamRunning()
+  return invoke<boolean>('is_steam_running')
+}
+
+/** 启动 Steam（进托盘，需要登录时 Steam 会自己弹登录窗口） */
+export async function launchSteam(): Promise<void> {
+  if (useMock) return (await mock()).mockLaunchSteam()
+  return invoke('launch_steam')
+}
+
+/** Steam 已登录时返回账号，否则抛出原因 */
+export async function steamReady(): Promise<Account> {
+  if (useMock) return (await mock()).mockSteamReady()
+  return invoke<Account>('steam_ready')
 }
 
 export async function loadWhitelist(): Promise<number[]> {

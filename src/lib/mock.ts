@@ -106,6 +106,24 @@ export async function mockLoadBackup(name: string): Promise<BackupFile> {
   return b
 }
 
+// 假的 Steam：一开始没运行，“启动”后 2 秒进程出现，再过 3 秒登录就绪
+let steamStartedAt: number | null = null
+
+export async function mockSteamRunning(): Promise<boolean> {
+  return steamStartedAt !== null && Date.now() - steamStartedAt > 2000
+}
+
+export async function mockLaunchSteam(): Promise<void> {
+  steamStartedAt ??= Date.now()
+}
+
+export async function mockSteamReady() {
+  if (steamStartedAt === null || Date.now() - steamStartedAt < 5000) {
+    throw new Error('Steam 客户端没有登录（或处于离线模式），请登录后再试')
+  }
+  return ACCOUNT
+}
+
 export async function mockLoadWhitelist(): Promise<number[]> {
   return [...whitelist]
 }

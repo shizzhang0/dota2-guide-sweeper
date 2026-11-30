@@ -13,6 +13,8 @@ pub const LINE_PREFIX: &str = "@@sweeper ";
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum Request {
+    /// 只检查 Steam 是否已经登录就绪（启动 Steam 后轮询用）
+    Ping,
     /// 拉取全部订阅及详情
     List,
     /// 逐条取消订阅。`account` 是列表所属账号的 SteamID64，和当前登录的不一致时拒绝执行
@@ -57,6 +59,8 @@ pub struct Account {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Event {
     Progress { stage: Stage, done: usize, total: usize },
+    /// Ping 的回复：Steam 已登录
+    Ready { account: Account },
     Guides { guides: Vec<Guide>, account: Account },
     /// `aborted`：中途停止的原因（Steam 断开、连续失败）；停止后没做的条目也在 results 里
     Batch { results: Vec<ItemResult>, aborted: Option<String> },
