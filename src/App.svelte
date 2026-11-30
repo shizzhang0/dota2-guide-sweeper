@@ -111,7 +111,7 @@
   const rangeText = $derived.by(() => {
     const parts: string[] = []
     if (range.cutoff) parts.push(`${range.cutoff} 及更早`)
-    if (range.includeUnknown) parts.push('没有版本号的')
+    if (range.includeUnknown) parts.push('无版本')
     return parts.join(' + ')
   })
   const emptyText = $derived(
@@ -284,7 +284,7 @@
             <span class="count num">{candidates.length}</span>
             <span class="of">条 · {rangeText}</span>
           {:else}
-            <span class="of">{hasVersions ? '还没选要清理的版本' : '勾选上面的“也列出标题里没有版本号的”来清理'}</span>
+            <span class="of">{hasVersions ? '还没选要清理的版本' : '点上面的“无版本”柱子，把标题里没有版本号的列出来'}</span>
           {/if}
           <div class="grow"></div>
           <input type="search" class="search" placeholder="在列表里搜标题、作者、英雄" aria-label="搜索" bind:value={keyword} />

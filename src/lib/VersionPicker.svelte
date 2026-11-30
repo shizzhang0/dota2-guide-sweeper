@@ -18,7 +18,7 @@
   const majors = $derived(patchMajors(guides).reverse())
   const newest = $derived(majors.at(-1)?.value ?? null)
   const unknownCount = $derived(guides.filter((g) => !g.patch).length)
-  const maxCount = $derived(Math.max(1, ...majors.map((m) => m.count)))
+  const maxCount = $derived(Math.max(1, unknownCount, ...majors.map((m) => m.count)))
   const def = $derived(defaultCutoff(guides))
 
   const isClean = (major: string) => cutoff !== null && compareMajor(major, cutoff) <= 0
@@ -38,6 +38,22 @@
   const previous = $derived(majors.at(-2)?.value ?? null)
   /** 保留部分里最旧的版本 */
   const keepFrom = $derived(majors.find((m) => !isClean(m.value))?.value ?? null)
+
+  /** 图上方那行：清理哪些、保留哪些，两边加起来是全部订阅 */
+  const cleanText = $derived(
+    [
+      cutoff === null ? null : majors[0]?.value === cutoff ? cutoff : `${cutoff} 及更早`,
+      includeUnknown && unknownCount ? '无版本' : null,
+    ].filter(Boolean).join(' + '),
+  )
+  const cleanTotal = $derived(cleanCount + (includeUnknown ? unknownCount : 0))
+  const keepText = $derived(
+    [
+      keepFrom ? (keepFrom === newest ? newest : `${keepFrom} – ${newest}`) : null,
+      !includeUnknown && unknownCount ? '无版本' : null,
+    ].filter(Boolean).join(' + '),
+  )
+  const keepTotal = $derived(keepCount + (includeUnknown ? 0 : unknownCount))
 
   /** 点柱子：清理它和更早的；再点一次当前分界，就不按版本清理了 */
   function pick(major: string) {
@@ -63,27 +79,33 @@
         <p class="lead">订阅的指南标题里都没有版本号。</p>
       {/if}
     </div>
-    {#if unknownCount > 0}
-      <label class="unknown">
-        <input
-          type="checkbox"
-          checked={includeUnknown}
-          onchange={(e) => onChange(cutoff, e.currentTarget.checked)}
-        />
-        也列出标题里没有版本号的 <span class="num">{unknownCount}</span> 条
-      </label>
-    {/if}
   </div>
 
-  {#if majors.length}
+  {#if majors.length || unknownCount}
     <div class="legend">
-      {#if cutoff !== null}
-        <span class="clean-text">清理 {majors[0].value === cutoff ? cutoff : `${cutoff} 及更早`} · <span class="num">{cleanCount}</span> 条</span>
+      {#if cleanText}
+        <span class="clean-text">清理 {cleanText} · <span class="num">{cleanTotal}</span> 条</span>
         <span class="sep" aria-hidden="true"></span>
       {/if}
-      <span class="keep-text">保留{keepFrom ? ` ${keepFrom === newest ? newest : `${keepFrom} – ${newest}`}` : ''} · <span class="num">{keepCount}</span> 条</span>
+      <span class="keep-text">保留{keepText ? ` ${keepText}` : ''} · <span class="num">{keepTotal}</span> 条</span>
     </div>
     <div class="chart" role="group" aria-label="版本分布">
+      {#if unknownCount > 0}
+        <!-- 标题里没有版本号的：单独一根，点一下加进 / 移出清理范围 -->
+        <button
+          type="button"
+          class="col unknown"
+          class:clean={includeUnknown}
+          aria-pressed={includeUnknown}
+          title={includeUnknown ? '不再清理标题里没有版本号的指南' : '标题里没有版本号的指南也一起清理'}
+          onclick={() => onChange(cutoff, !includeUnknown)}
+        >
+          <span class="c num">{unknownCount}</span>
+          <span class="bar" style:height="{Math.max(3, (unknownCount / maxCount) * BAR_MAX)}px"></span>
+          <span class="v">无版本</span>
+        </button>
+        {#if majors.length}<div class="gap" aria-hidden="true"></div>{/if}
+      {/if}
       {#each majors as m (m.value)}
         {@const clean = isClean(m.value)}
         <button
@@ -123,17 +145,6 @@
   .lead { font-size: 15px; }
   .lead strong { color: var(--fresh); font-weight: 600; }
   .note { margin-top: 2px; color: var(--muted); }
-  .unknown {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
-    padding-top: 2px;
-    color: var(--muted);
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .unknown:hover { color: var(--ink); }
 
   .legend {
     display: flex;
@@ -183,6 +194,17 @@
   .col.clean .v { color: var(--stale); }
   .col.clean .c { color: color-mix(in srgb, var(--stale) 70%, var(--faint)); }
   .col:hover .v { color: var(--ink); }
+  /* 无版本：没选时是灰的（既不算新也不算旧），选了和要清理的版本一样是红的 */
+  .col.unknown { min-width: 44px; }
+  .col.unknown:not(.clean) .bar { background: var(--line); }
+  .col.unknown:not(.clean) .v { color: var(--faint); font-weight: 500; }
+  .gap {
+    flex-shrink: 0;
+    align-self: stretch;
+    width: 1px;
+    margin: 0 8px;
+    background: var(--line);
+  }
 
   .divider {
     align-self: stretch;
