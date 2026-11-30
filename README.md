@@ -22,7 +22,19 @@
 | M1 | Tauri 骨架、Steam 子进程协议、刷新列表、表格展示 | ✅ |
 | M2 | 筛选、勾选、白名单、解析标题里的版本和位置、作者名 | ✅ |
 | M3 | 执行取消（备份、进度、报告）和从备份恢复 | ✅ |
-| M4 | 打包成 exe，补充边界情况的处理 | |
+| M4 | 绿色版打包，补充边界情况的处理 | ✅ |
+
+## 使用
+
+绿色版，不需要安装：解压 `dota2-guide-sweeper-<版本>-win64.zip`，先登录 Steam，再双击 `dota2-guide-sweeper.exe`。
+
+1. 点"刷新列表"拉取订阅。
+2. 在左侧按版本、更新时间、语言、位置、英雄、关键词筛选；想保留的点星标加入白名单。
+3. 勾选后点"取消订阅"。取消前会自动备份，误删了可以在"备份与恢复"里重新订阅。
+
+- 需要 Windows 10/11（自带 WebView2）。`steam_api64.dll` 必须和 exe 放在同一个文件夹。
+- 程序没有付费签名，第一次运行时 Windows 可能提示"已保护你的电脑"，点"更多信息" → "仍要运行"。
+- 同一时间只能开一个窗口，再次打开会切回已有的窗口。
 
 ## 工作方式
 
@@ -33,6 +45,8 @@
   `cache.json` 是上次拉取的列表，`whitelist.json` 是白名单（批量取消时跳过），
   `backups\` 下是每次批量取消前的备份，可在"备份与恢复"里重新订阅。
 - 批量取消的流程：排除白名单 → 写备份 → 逐条取消（失败自动重试 2 次）→ 重新拉列表核对每一条是否真的取消了。
+  Steam 中途断开、或连续 3 条失败时会停下，剩下的不动。
+- 列表和备份都记着所属的 Steam 账号；当前登录的账号对不上时拒绝执行，防止切换账号后误操作。
 - 只做清理：订阅新指南请在游戏里操作。重新订阅只用来撤销误删。
 
 ## 开发
@@ -45,7 +59,8 @@ npm run tauri dev      # 启动桌面应用
 npm run dev            # 只启动前端；在浏览器里打开时自动使用假数据，方便调界面
 npm run check          # 前端类型检查
 npm test               # 前端单元测试（筛选逻辑）
-cd src-tauri; cargo test   # 后端单元测试（标题解析）
+cd src-tauri; cargo test   # 后端单元测试（标题解析、备份文件名）
+npm run package        # 打包绿色版，产物在 release-portable\
 ```
 
 `steam_api64.dll` 由 `src-tauri/build.rs` 在构建时自动复制到 exe 旁边。
@@ -72,8 +87,11 @@ src-tauri/src/
   whitelist.rs      白名单
   backup.rs         取消前的备份
 docs/               实测记录
+scripts/package-portable.ps1   绿色版打包脚本
 ```
 
 ## 许可
 
 [MIT](LICENSE) © Timothy
+
+绿色版里附带的 `steam_api64.dll` 是 Valve Steamworks SDK 的运行库，不属于本项目，不适用 MIT 许可。

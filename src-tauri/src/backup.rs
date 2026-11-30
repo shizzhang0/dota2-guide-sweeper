@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use crate::guide::Guide;
+use crate::protocol::Account;
 
 const DIR_NAME: &str = "backups";
 const VERSION: u32 = 1;
@@ -22,6 +23,9 @@ pub struct BackupFile {
     pub version: u32,
     /// Unix 秒
     pub created_at: u64,
+    /// 备份时列表所属的账号；恢复时用来确认没有登录到别的账号
+    #[serde(default)]
+    pub account: Option<Account>,
     pub guides: Vec<Guide>,
 }
 
@@ -31,6 +35,7 @@ pub struct BackupInfo {
     pub name: String,
     pub created_at: u64,
     pub count: usize,
+    pub account: Option<Account>,
 }
 
 fn dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -39,7 +44,12 @@ fn dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 /// 写一份新备份。文件名带时间戳，同一秒内重复时加序号。
-pub fn create(app: &AppHandle, created_at: u64, guides: Vec<Guide>) -> Result<BackupInfo, String> {
+pub fn create(
+    app: &AppHandle,
+    created_at: u64,
+    account: Option<Account>,
+    guides: Vec<Guide>,
+) -> Result<BackupInfo, String> {
     let dir = dir(app)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("创建备份目录失败：{e}"))?;
 
@@ -50,12 +60,12 @@ pub fn create(app: &AppHandle, created_at: u64, guides: Vec<Guide>) -> Result<Ba
         n += 1;
     }
     let count = guides.len();
-    let file = BackupFile { version: VERSION, created_at, guides };
+    let file = BackupFile { version: VERSION, created_at, account: account.clone(), guides };
     let json = serde_json::to_string_pretty(&file).unwrap();
     let tmp = dir.join(format!("{name}.tmp"));
     std::fs::write(&tmp, json).map_err(|e| format!("写入备份失败：{e}"))?;
     std::fs::rename(&tmp, dir.join(&name)).map_err(|e| format!("保存备份失败：{e}"))?;
-    Ok(BackupInfo { name, created_at, count })
+    Ok(BackupInfo { name, created_at, count, account })
 }
 
 /// 所有备份，从新到旧。读不了的文件跳过并记日志。
@@ -72,7 +82,12 @@ pub fn list(app: &AppHandle) -> Result<Vec<BackupInfo>, String> {
             continue;
         }
         match read(&dir.join(&name)) {
-            Ok(f) => out.push(BackupInfo { name, created_at: f.created_at, count: f.guides.len() }),
+            Ok(f) => out.push(BackupInfo {
+                name,
+                created_at: f.created_at,
+                count: f.guides.len(),
+                account: f.account,
+            }),
             Err(e) => log::warn!("跳过无法读取的备份 {name}：{e}"),
         }
     }

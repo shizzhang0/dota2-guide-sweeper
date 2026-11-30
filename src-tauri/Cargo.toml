@@ -26,3 +26,12 @@ tauri-plugin-log = "2"
 steamworks = "0.13.1"
 regex = "1.13.2"
 tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+
+# 绿色版体积：去掉符号、整体优化（编译慢一些，只影响 release）
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "s"
+

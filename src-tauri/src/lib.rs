@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use backup::{BackupFile, BackupInfo};
 use cache::CacheFile;
@@ -59,6 +59,8 @@ struct BatchOutcome {
     cache: CacheFile,
     /// 操作后重新拉列表失败时的原因（这时 cache 是根据结果推算的）
     refresh_error: Option<String>,
+    /// 中途停止的原因（Steam 断开、连续失败）
+    aborted: Option<String>,
 }
 
 fn now_secs() -> u64 {
@@ -82,17 +84,18 @@ async fn run_worker(app: &AppHandle, request: Request) -> Result<Event, String> 
 
 /// 拉取最新列表并写入缓存
 async fn fetch_and_cache(app: &AppHandle) -> Result<CacheFile, String> {
-    let Event::Guides { guides } = run_worker(app, Request::List).await? else {
+    let Event::Guides { guides, account } = run_worker(app, Request::List).await? else {
         return Err("Steam 子进程返回了意外的结果".into());
     };
-    let cache = CacheFile { fetched_at: now_secs(), guides };
+    let cache = CacheFile { fetched_at: now_secs(), account: Some(account), guides };
     cache::save(app, &cache)?;
     Ok(cache)
 }
 
-async fn run_batch(app: &AppHandle, request: Request) -> Result<Vec<ItemResult>, String> {
+/// 返回 (每条的结果, 中途停止的原因)
+async fn run_batch(app: &AppHandle, request: Request) -> Result<(Vec<ItemResult>, Option<String>), String> {
     match run_worker(app, request).await? {
-        Event::Batch { results } => Ok(results),
+        Event::Batch { results, aborted } => Ok((results, aborted)),
         _ => Err("Steam 子进程返回了意外的结果".into()),
     }
 }
@@ -134,9 +137,10 @@ async fn unsubscribe(
     }
 
     // 先备份，备份失败就不动订阅
-    let backup = backup::create(&app, now_secs(), targets.clone())?;
+    let backup = backup::create(&app, now_secs(), old.account.clone(), targets.clone())?;
     let ids: Vec<u64> = targets.iter().map(|g| g.id).collect();
-    let mut results = run_batch(&app, Request::Unsubscribe { ids }).await?;
+    let account = old.account.as_ref().map(|a| a.steam_id.clone());
+    let (mut results, aborted) = run_batch(&app, Request::Unsubscribe { ids, account }).await?;
 
     let (cache, refresh_error) = match fetch_and_cache(&app).await {
         Ok(c) => {
@@ -151,28 +155,30 @@ async fn unsubscribe(
             // 拉列表失败：按回调结果从旧缓存里删掉，下次刷新会纠正
             let gone: HashSet<u64> = results.iter().filter(|r| r.ok).map(|r| r.id).collect();
             let guides = old.guides.into_iter().filter(|g| !gone.contains(&g.id)).collect();
-            let c = CacheFile { fetched_at: old.fetched_at, guides };
+            let c = CacheFile { fetched_at: old.fetched_at, account: old.account, guides };
             let _ = cache::save(&app, &c);
             (c, Some(e))
         }
     };
 
-    Ok(BatchOutcome { results, backup: Some(backup), skipped_whitelisted, cache, refresh_error })
+    Ok(BatchOutcome { results, backup: Some(backup), skipped_whitelisted, cache, refresh_error, aborted })
 }
 
 /// 重新订阅（撤销）：逐条订阅 → 重新拉列表核对。
+/// `account` 是备份所属账号的 SteamID64，和当前登录的不一致时拒绝执行。
 #[tauri::command]
 async fn resubscribe(
     app: AppHandle,
     busy: State<'_, WorkerBusy>,
     ids: Vec<u64>,
+    account: Option<String>,
 ) -> Result<BatchOutcome, String> {
     let _guard = BusyGuard::acquire(&busy)?;
     let ids = dedup(ids);
     if ids.is_empty() {
         return Err("没有选择要重新订阅的指南".into());
     }
-    let mut results = run_batch(&app, Request::Subscribe { ids }).await?;
+    let (mut results, aborted) = run_batch(&app, Request::Subscribe { ids, account }).await?;
 
     let (cache, refresh_error) = match fetch_and_cache(&app).await {
         Ok(c) => {
@@ -184,12 +190,13 @@ async fn resubscribe(
             (c, None)
         }
         Err(e) => {
-            let c = cache::load(&app)?.unwrap_or(CacheFile { fetched_at: 0, guides: Vec::new() });
+            let empty = CacheFile { fetched_at: 0, account: None, guides: Vec::new() };
+            let c = cache::load(&app)?.unwrap_or(empty);
             (c, Some(e))
         }
     };
 
-    Ok(BatchOutcome { results, backup: None, skipped_whitelisted: 0, cache, refresh_error })
+    Ok(BatchOutcome { results, backup: None, skipped_whitelisted: 0, cache, refresh_error, aborted })
 }
 
 fn dedup(ids: Vec<u64>) -> Vec<u64> {
@@ -239,6 +246,15 @@ async fn is_dota_running() -> bool {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // 同一时间只开一个窗口：两个窗口同时操作 Steam 会互相干扰。
+        // 再次打开时把已有的窗口切到前台。（Steam 子进程不走这里，不受影响）
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
         .manage(WorkerBusy::default())
         .setup(|app| {

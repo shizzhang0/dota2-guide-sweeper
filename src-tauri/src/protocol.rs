@@ -15,10 +15,10 @@ pub const LINE_PREFIX: &str = "@@sweeper ";
 pub enum Request {
     /// 拉取全部订阅及详情
     List,
-    /// 逐条取消订阅
-    Unsubscribe { ids: Vec<u64> },
-    /// 逐条重新订阅（撤销）
-    Subscribe { ids: Vec<u64> },
+    /// 逐条取消订阅。`account` 是列表所属账号的 SteamID64，和当前登录的不一致时拒绝执行
+    Unsubscribe { ids: Vec<u64>, account: Option<String> },
+    /// 逐条重新订阅（撤销），`account` 同上
+    Subscribe { ids: Vec<u64>, account: Option<String> },
 }
 
 /// 进度条显示的阶段
@@ -44,11 +44,21 @@ pub struct ItemResult {
     pub error: Option<String>,
 }
 
+/// 当前登录的 Steam 账号
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Account {
+    /// SteamID64，字符串（超过 JS 安全整数范围）
+    pub steam_id: String,
+    pub name: String,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Event {
     Progress { stage: Stage, done: usize, total: usize },
-    Guides { guides: Vec<Guide> },
-    Batch { results: Vec<ItemResult> },
+    Guides { guides: Vec<Guide>, account: Account },
+    /// `aborted`：中途停止的原因（Steam 断开、连续失败）；停止后没做的条目也在 results 里
+    Batch { results: Vec<ItemResult>, aborted: Option<String> },
     Error { message: String },
 }

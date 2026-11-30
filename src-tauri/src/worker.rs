@@ -14,7 +14,7 @@ use steamworks::{
 };
 
 use crate::guide::Guide;
-use crate::protocol::{Event, ItemResult, LINE_PREFIX, Request, Stage};
+use crate::protocol::{Account, Event, ItemResult, LINE_PREFIX, Request, Stage};
 
 pub const FLAG: &str = "--steam-worker";
 
@@ -32,6 +32,10 @@ const UNKNOWN_NAME: &str = "[unknown]";
 const BATCH_INTERVAL: Duration = Duration::from_millis(200);
 /// 单条失败后最多重试几次
 const BATCH_RETRIES: u32 = 2;
+/// 连续这么多条（各自重试完）都失败就停止整批
+const MAX_CONSECUTIVE_FAILURES: u32 = 3;
+/// 批量操作里单条等待回调的上限；正常不到 1 秒
+const ITEM_TIMEOUT: Duration = Duration::from_secs(15);
 
 fn emit(event: &Event) {
     let mut out = std::io::stdout().lock();
@@ -64,10 +68,19 @@ pub fn run() -> i32 {
         }
     };
 
+    if !client.user().logged_on() {
+        emit(&Event::Error { message: "Steam 客户端没有登录（或处于离线模式），请登录后再试".into() });
+        return 2;
+    }
+
     let result = match request {
         Request::List => list(&client),
-        Request::Unsubscribe { ids } => Ok(batch(&client, &ids, false)),
-        Request::Subscribe { ids } => Ok(batch(&client, &ids, true)),
+        Request::Unsubscribe { ids, account } => {
+            check_account(&client, account.as_deref()).map(|()| batch(&client, &ids, false))
+        }
+        Request::Subscribe { ids, account } => {
+            check_account(&client, account.as_deref()).map(|()| batch(&client, &ids, true))
+        }
     };
     match result {
         Ok(event) => {
@@ -81,15 +94,38 @@ pub fn run() -> i32 {
     }
 }
 
+fn current_account(client: &Client) -> Account {
+    Account {
+        steam_id: client.user().steam_id().raw().to_string(),
+        name: client.friends().name(),
+    }
+}
+
+/// 列表（或备份）属于另一个账号时拒绝执行，避免对着别的账号的订阅操作
+fn check_account(client: &Client, expected: Option<&str>) -> Result<(), String> {
+    let current = current_account(client);
+    match expected {
+        Some(id) if id != current.steam_id => Err(format!(
+            "Steam 当前登录的是「{}」，和列表所属的账号不一致。请先点“刷新列表”，确认是要操作的账号",
+            current.name
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// 一边泵 Steam 回调，一边等待异步结果。
 fn wait<T>(client: &Client, rx: &Receiver<T>) -> Option<T> {
+    wait_up_to(client, rx, CALL_TIMEOUT)
+}
+
+fn wait_up_to<T>(client: &Client, rx: &Receiver<T>, timeout: Duration) -> Option<T> {
     let start = Instant::now();
     loop {
         client.run_callbacks();
         if let Ok(v) = rx.try_recv() {
             return Some(v);
         }
-        if start.elapsed() > CALL_TIMEOUT {
+        if start.elapsed() > timeout {
             return None;
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -147,7 +183,7 @@ fn list(client: &Client) -> Result<Event, String> {
     }
 
     fill_owner_names(client, &mut guides);
-    Ok(Event::Guides { guides })
+    Ok(Event::Guides { guides, account: current_account(client) })
 }
 
 /// 获取作者昵称。Steam 对不在好友列表里的用户需要异步请求，
@@ -208,7 +244,25 @@ fn batch(client: &Client, ids: &[u64], subscribe: bool) -> Event {
     emit(&Event::Progress { stage, done: 0, total });
 
     let mut results = Vec::with_capacity(total);
+    let mut consecutive_failures = 0;
+    let mut aborted: Option<String> = None;
     for (i, &id) in ids.iter().enumerate() {
+        // Steam 中途退出或断网时，每条都会等到超时；尽早停下，剩下的标为未执行
+        if !client.user().logged_on() {
+            aborted = Some("Steam 已断开或退出登录".into());
+        } else if consecutive_failures >= MAX_CONSECUTIVE_FAILURES {
+            aborted = Some(format!("连续 {consecutive_failures} 条失败，可能是 Steam 或网络出了问题"));
+        }
+        if let Some(reason) = &aborted {
+            results.extend(ids[i..].iter().map(|&id| ItemResult {
+                id,
+                ok: false,
+                error: Some(format!("未执行：{reason}，已停止")),
+            }));
+            emit(&Event::Progress { stage, done: total, total });
+            break;
+        }
+
         let mut attempt = 1;
         let outcome = loop {
             match call_once(client, PublishedFileId(id), subscribe) {
@@ -221,13 +275,14 @@ fn batch(client: &Client, ids: &[u64], subscribe: bool) -> Event {
                 }
             }
         };
+        consecutive_failures = if outcome.is_ok() { 0 } else { consecutive_failures + 1 };
         results.push(ItemResult { id, ok: outcome.is_ok(), error: outcome.err() });
         emit(&Event::Progress { stage, done: i + 1, total });
         pump_for(client, BATCH_INTERVAL);
     }
     // 收尾：让最后几条的状态在本地落定，界面进程接着就会重新拉列表
     pump_for(client, Duration::from_secs(1));
-    Event::Batch { results }
+    Event::Batch { results, aborted }
 }
 
 fn call_once(client: &Client, id: PublishedFileId, subscribe: bool) -> Result<(), String> {
@@ -240,7 +295,7 @@ fn call_once(client: &Client, id: PublishedFileId, subscribe: bool) -> Result<()
     } else {
         client.ugc().unsubscribe_item(id, cb);
     }
-    match wait(client, &rx) {
+    match wait_up_to(client, &rx, ITEM_TIMEOUT) {
         Some(Ok(())) => Ok(()),
         Some(Err(e)) => Err(format!("Steam 返回错误：{e:?}")),
         None => Err("等待 Steam 响应超时".into()),

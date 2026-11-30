@@ -36,10 +36,17 @@ export async function unsubscribe(ids: number[], onProgress: (p: Progress) => vo
   return withProgress(onProgress, () => invoke<BatchOutcome>('unsubscribe', { ids }))
 }
 
-/** 重新订阅（撤销） */
-export async function resubscribe(ids: number[], onProgress: (p: Progress) => void): Promise<BatchOutcome> {
+/**
+ * 重新订阅（撤销）。account 是这些指南原来所属账号的 SteamID64，
+ * 和当前登录的不一致时后端会拒绝执行。
+ */
+export async function resubscribe(
+  ids: number[],
+  account: string | null,
+  onProgress: (p: Progress) => void,
+): Promise<BatchOutcome> {
   if (useMock) return (await mock()).mockBatch(ids, true, onProgress)
-  return withProgress(onProgress, () => invoke<BatchOutcome>('resubscribe', { ids }))
+  return withProgress(onProgress, () => invoke<BatchOutcome>('resubscribe', { ids, account }))
 }
 
 export async function listBackups(): Promise<BackupInfo[]> {
