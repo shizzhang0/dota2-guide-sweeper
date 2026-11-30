@@ -18,6 +18,8 @@
   --info-text: #1f3a68;
   --danger-bg: #fdecea;
   --danger-text: #8a1c12;
+  --warn-bg: #fff6e0;
+  --warn-text: #6b4a00;
 
   color-scheme: light dark;
   font-family: 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
@@ -48,6 +50,8 @@
     --info-text: #c7d8f5;
     --danger-bg: #3a1d1a;
     --danger-text: #f4b8b0;
+    --warn-bg: #3a3018;
+    --warn-text: #f2d898;
   }
 }
 

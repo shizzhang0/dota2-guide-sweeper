@@ -1,0 +1,183 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import { SvelteSet } from 'svelte/reactivity'
+  import Modal from './Modal.svelte'
+  import { listBackups, loadBackup } from './api'
+  import { formatDateTime } from './format'
+  import type { BackupFile, BackupInfo, Guide } from './types'
+
+  let {
+    subscribedIds,
+    onRestore,
+    onClose,
+  }: {
+    /** 当前订阅列表里的 id，用来标出哪些已经订阅回来了 */
+    subscribedIds: ReadonlySet<number>
+    onRestore: (guides: Guide[]) => void
+    onClose: () => void
+  } = $props()
+
+  let backups = $state<BackupInfo[] | null>(null)
+  let current = $state<string | null>(null)
+  let file = $state<BackupFile | null>(null)
+  let error = $state<string | null>(null)
+  const checked = new SvelteSet<number>()
+
+  onMount(async () => {
+    try {
+      backups = await listBackups()
+      if (backups.length) await open(backups[0].name)
+    } catch (e) {
+      error = String(e)
+    }
+  })
+
+  async function open(name: string) {
+    current = name
+    error = null
+    try {
+      file = await loadBackup(name)
+      checked.clear()
+      // 默认只勾当前不在订阅里的
+      file.guides.filter((g) => !subscribedIds.has(g.id)).forEach((g) => checked.add(g.id))
+    } catch (e) {
+      file = null
+      error = String(e)
+    }
+  }
+
+  const missing = $derived(file ? file.guides.filter((g) => !subscribedIds.has(g.id)) : [])
+
+  function toggleAll() {
+    if (checked.size === missing.length) checked.clear()
+    else missing.forEach((g) => checked.add(g.id))
+  }
+
+  function restore() {
+    if (!file) return
+    onRestore(file.guides.filter((g) => checked.has(g.id)))
+  }
+</script>
+
+<Modal title="备份与恢复" wide {onClose}>
+  <p class="hint">每次批量取消订阅前都会自动备份。误删了的话，在这里勾选后重新订阅。</p>
+  {#if error}<div class="error" role="alert">{error}</div>{/if}
+
+  {#if backups && backups.length === 0}
+    <div class="empty">还没有备份。执行过一次取消订阅后，这里就会出现。</div>
+  {:else if backups}
+    <div class="layout">
+      <ul class="list">
+        {#each backups as b (b.name)}
+          <li>
+            <button type="button" class:on={current === b.name} onclick={() => open(b.name)}>
+              <span>{formatDateTime(b.createdAt)}</span>
+              <span class="muted">{b.count} 条</span>
+            </button>
+          </li>
+        {/each}
+      </ul>
+
+      <div class="detail">
+        {#if file}
+          <div class="detail-head">
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={missing.length > 0 && checked.size === missing.length}
+                indeterminate={checked.size > 0 && checked.size < missing.length}
+                disabled={missing.length === 0}
+                onchange={toggleAll}
+              />
+              未订阅的 {missing.length} 条
+            </label>
+            <span class="muted">已订阅回来的 {file.guides.length - missing.length} 条不能再选</span>
+          </div>
+          <div class="rows">
+            {#each file.guides as g (g.id)}
+              {@const back = subscribedIds.has(g.id)}
+              <label class="row" class:back>
+                <input
+                  type="checkbox"
+                  disabled={back}
+                  checked={checked.has(g.id)}
+                  onchange={() => (checked.has(g.id) ? checked.delete(g.id) : checked.add(g.id))}
+                />
+                <span class="hero">{g.hero ?? '—'}</span>
+                <span class="title" title={g.title}>{g.title}</span>
+                <span class="status">{back ? '已订阅' : '未订阅'}</span>
+              </label>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    </div>
+  {/if}
+
+  {#snippet actions()}
+    <button type="button" onclick={onClose}>关闭</button>
+    <button type="button" class="primary" disabled={checked.size === 0} onclick={restore}>
+      重新订阅{checked.size ? ` ${checked.size} 条` : ''}
+    </button>
+  {/snippet}
+</Modal>
+
+<style>
+  .hint { margin: 0 0 12px; color: var(--text-muted); }
+  .error {
+    margin-bottom: 12px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--danger-bg);
+    color: var(--danger-text);
+  }
+  .empty { padding: 32px 0; text-align: center; color: var(--text-muted); }
+  .layout {
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    gap: 14px;
+    height: min(440px, calc(100vh - 260px));
+  }
+  .list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-y: auto;
+    border-right: 1px solid var(--border);
+    padding-right: 10px;
+  }
+  .list button {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    margin-bottom: 4px;
+    border-color: transparent;
+    text-align: left;
+  }
+  .list button.on { border-color: var(--accent); background: var(--row-selected); }
+  .detail { display: flex; flex-direction: column; min-height: 0; }
+  .detail-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .rows { flex: 1; overflow-y: auto; }
+  .row, .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .row {
+    padding: 5px 2px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .row.back { color: var(--text-muted); cursor: default; }
+  input[type='checkbox'] { margin: 0; accent-color: var(--accent); }
+  .hero { width: 120px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status { width: 56px; flex-shrink: 0; text-align: right; font-size: 12px; color: var(--text-muted); }
+  .muted { color: var(--text-muted); font-size: 12px; }
+</style>

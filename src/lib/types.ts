@@ -28,10 +28,40 @@ export interface CacheFile {
   guides: Guide[]
 }
 
-export type Stage = 'details' | 'names'
+export type Stage = 'details' | 'names' | 'unsubscribe' | 'subscribe'
 
 export interface Progress {
   stage: Stage
   done: number
   total: number
+}
+
+/** 与 src-tauri/src/protocol.rs 的 ItemResult 对应 */
+export interface ItemResult {
+  id: number
+  ok: boolean
+  error: string | null
+}
+
+/** 与 src-tauri/src/backup.rs 的 BackupInfo 对应 */
+export interface BackupInfo {
+  name: string
+  /** Unix 秒 */
+  createdAt: number
+  count: number
+}
+
+export interface BackupFile {
+  version: number
+  createdAt: number
+  guides: Guide[]
+}
+
+/** 与 src-tauri/src/lib.rs 的 BatchOutcome 对应 */
+export interface BatchOutcome {
+  results: ItemResult[]
+  backup: BackupInfo | null
+  skippedWhitelisted: number
+  cache: CacheFile
+  refreshError: string | null
 }

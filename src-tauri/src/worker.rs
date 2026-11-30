@@ -14,7 +14,7 @@ use steamworks::{
 };
 
 use crate::guide::Guide;
-use crate::protocol::{Event, LINE_PREFIX, Request, Stage};
+use crate::protocol::{Event, ItemResult, LINE_PREFIX, Request, Stage};
 
 pub const FLAG: &str = "--steam-worker";
 
@@ -28,6 +28,10 @@ const MAX_USER_LIST_PAGES: u32 = 200;
 const NAMES_TIMEOUT: Duration = Duration::from_secs(10);
 /// Steam 还没拿到昵称时 GetFriendPersonaName 返回的占位符
 const UNKNOWN_NAME: &str = "[unknown]";
+/// 批量操作时两条之间的间隔（Steam 的频率限制不明，保守一点）
+const BATCH_INTERVAL: Duration = Duration::from_millis(200);
+/// 单条失败后最多重试几次
+const BATCH_RETRIES: u32 = 2;
 
 fn emit(event: &Event) {
     let mut out = std::io::stdout().lock();
@@ -62,6 +66,8 @@ pub fn run() -> i32 {
 
     let result = match request {
         Request::List => list(&client),
+        Request::Unsubscribe { ids } => Ok(batch(&client, &ids, false)),
+        Request::Subscribe { ids } => Ok(batch(&client, &ids, true)),
     };
     match result {
         Ok(event) => {
@@ -188,6 +194,64 @@ fn fill_owner_names(client: &Client, guides: &mut [Guide]) {
 
     for g in guides.iter_mut() {
         g.owner_name = g.owner.parse().ok().and_then(|id: u64| names.get(&id).cloned());
+    }
+}
+
+/// 逐条取消（或重新订阅）。一次只处理一条，两条之间稍停一下；
+/// 失败的自动重试，仍失败的记下原因，不中断后面的条目。
+///
+/// 这里只看 Steam 回调的结果。回调成功后本地订阅列表要过一会儿才刷新，
+/// 所以是否真的生效由界面进程在全部做完后重新拉一次列表来核对。
+fn batch(client: &Client, ids: &[u64], subscribe: bool) -> Event {
+    let stage = if subscribe { Stage::Subscribe } else { Stage::Unsubscribe };
+    let total = ids.len();
+    emit(&Event::Progress { stage, done: 0, total });
+
+    let mut results = Vec::with_capacity(total);
+    for (i, &id) in ids.iter().enumerate() {
+        let mut attempt = 1;
+        let outcome = loop {
+            match call_once(client, PublishedFileId(id), subscribe) {
+                Ok(()) => break Ok(()),
+                Err(e) if attempt > BATCH_RETRIES => break Err(e),
+                Err(_) => {
+                    // 退避：1 秒、2 秒……期间继续泵回调
+                    pump_for(client, Duration::from_secs(attempt as u64));
+                    attempt += 1;
+                }
+            }
+        };
+        results.push(ItemResult { id, ok: outcome.is_ok(), error: outcome.err() });
+        emit(&Event::Progress { stage, done: i + 1, total });
+        pump_for(client, BATCH_INTERVAL);
+    }
+    // 收尾：让最后几条的状态在本地落定，界面进程接着就会重新拉列表
+    pump_for(client, Duration::from_secs(1));
+    Event::Batch { results }
+}
+
+fn call_once(client: &Client, id: PublishedFileId, subscribe: bool) -> Result<(), String> {
+    let (tx, rx) = mpsc::channel();
+    let cb = move |r| {
+        let _ = tx.send(r);
+    };
+    if subscribe {
+        client.ugc().subscribe_item(id, cb);
+    } else {
+        client.ugc().unsubscribe_item(id, cb);
+    }
+    match wait(client, &rx) {
+        Some(Ok(())) => Ok(()),
+        Some(Err(e)) => Err(format!("Steam 返回错误：{e:?}")),
+        None => Err("等待 Steam 响应超时".into()),
+    }
+}
+
+fn pump_for(client: &Client, d: Duration) {
+    let start = Instant::now();
+    while start.elapsed() < d {
+        client.run_callbacks();
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 

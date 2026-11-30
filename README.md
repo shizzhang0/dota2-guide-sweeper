@@ -9,7 +9,7 @@
 | M0 | Steamworks 验证（结论见 [docs/steamworks-notes.md](docs/steamworks-notes.md)） | ✅ |
 | M1 | Tauri 骨架、Steam 子进程协议、刷新列表、表格展示 | ✅ |
 | M2 | 筛选、勾选、白名单、解析标题里的版本和位置、作者名 | ✅ |
-| M3 | 执行取消（备份、进度、报告）和从备份恢复 | |
+| M3 | 执行取消（备份、进度、报告）和从备份恢复 | ✅ |
 | M4 | 打包成 exe，补充边界情况的处理 | |
 
 ## 工作方式
@@ -18,7 +18,10 @@
 - 界面进程**从不连接 Steam**。只有点"刷新列表"等操作时，才以 `--steam-worker` 参数启动同一个 exe 作为子进程，
   做完立刻退出。原因：程序连着 Steam 期间，Steam 会认为 Dota 2 在运行，此时启动不了 Dota 2。
 - 数据存在 `%APPDATA%\io.github.shizzhang0.dota2-guide-sweeper\`：
-  `cache.json` 是上次拉取的列表，`whitelist.json` 是白名单（批量取消时跳过）。
+  `cache.json` 是上次拉取的列表，`whitelist.json` 是白名单（批量取消时跳过），
+  `backups\` 下是每次批量取消前的备份，可在"备份与恢复"里重新订阅。
+- 批量取消的流程：排除白名单 → 写备份 → 逐条取消（失败自动重试 2 次）→ 重新拉列表核对每一条是否真的取消了。
+- 只做清理：订阅新指南请在游戏里操作。重新订阅只用来撤销误删。
 
 ## 开发
 
@@ -46,7 +49,7 @@ cd src-tauri; cargo test   # 后端单元测试（标题解析）
 ```
 src/                前端（Svelte 5 + TypeScript）
   lib/filters.ts    筛选、统计、Shift 连选的纯函数（有单元测试）
-  lib/FilterPanel.svelte / GuideTable.svelte
+  lib/FilterPanel.svelte / GuideTable.svelte / BackupsDialog.svelte / Modal.svelte
 src-tauri/src/
   main.rs           入口：根据 --steam-worker 决定是界面还是子进程
   worker.rs         Steam 子进程：连接 Steam、执行请求、输出事件
@@ -55,6 +58,7 @@ src-tauri/src/
   guide.rs          指南数据结构，从标签解析英雄和语言、从标题解析版本和位置
   cache.rs          列表缓存
   whitelist.rs      白名单
+  backup.rs         取消前的备份
 docs/               实测记录
 ```
 

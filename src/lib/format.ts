@@ -56,6 +56,19 @@ export function formatDate(unix: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
+/** Unix 秒 → 2026-11-28 14:05 */
+export function formatDateTime(unix: number): string {
+  const d = new Date(unix * 1000)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${formatDate(unix)} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** 预计耗时（秒）→ “约 2 分钟”。向上取整，宁可估长一点 */
+export function formatDuration(sec: number): string {
+  if (sec < 60) return `约 ${Math.max(5, Math.ceil(sec / 5) * 5)} 秒`
+  return `约 ${Math.ceil(sec / 60)} 分钟`
+}
+
 /** Unix 秒 → “3 分钟前” */
 export function formatAgo(unix: number, now = Date.now() / 1000): string {
   const s = Math.max(0, Math.floor(now - unix))
