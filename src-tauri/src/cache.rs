@@ -29,8 +29,12 @@ pub fn load(app: &AppHandle) -> Result<Option<CacheFile>, String> {
         return Ok(None);
     }
     let text = std::fs::read_to_string(&path).map_err(|e| format!("读取缓存失败：{e}"))?;
-    match serde_json::from_str(&text) {
-        Ok(c) => Ok(Some(c)),
+    match serde_json::from_str::<CacheFile>(&text) {
+        Ok(mut c) => {
+            // 解析规则可能更新过，读缓存时按当前规则重新计算
+            c.guides.iter_mut().for_each(Guide::derive_fields);
+            Ok(Some(c))
+        }
         Err(e) => {
             // 格式变了或文件损坏：当作没有缓存，下次刷新会覆盖
             log::warn!("缓存无法解析，忽略：{e}");

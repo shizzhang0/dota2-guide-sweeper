@@ -1,6 +1,7 @@
 pub mod cache;
 pub mod guide;
 pub mod protocol;
+mod whitelist;
 pub mod worker;
 mod worker_client;
 
@@ -11,7 +12,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
 use cache::CacheFile;
-use protocol::{Event, Request};
+use protocol::{Event, Request, Stage};
 
 /// 同一时间只允许一个 Steam 子进程
 #[derive(Default)]
@@ -19,6 +20,7 @@ struct WorkerBusy(AtomicBool);
 
 #[derive(Clone, Serialize)]
 struct ProgressPayload {
+    stage: Stage,
     done: usize,
     total: usize,
 }
@@ -36,8 +38,9 @@ async fn refresh_list(app: AppHandle, busy: State<'_, WorkerBusy>) -> Result<Cac
     let app2 = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         worker_client::call(&Request::List, |ev| {
-            if let Event::Progress { done, total } = ev {
-                let _ = app2.emit("worker-progress", ProgressPayload { done: *done, total: *total });
+            if let Event::Progress { stage, done, total } = ev {
+                let payload = ProgressPayload { stage: *stage, done: *done, total: *total };
+                let _ = app2.emit("worker-progress", payload);
             }
         })
     })
@@ -54,9 +57,20 @@ async fn refresh_list(app: AppHandle, busy: State<'_, WorkerBusy>) -> Result<Cac
     Ok(cache)
 }
 
+#[tauri::command]
+fn load_whitelist(app: AppHandle) -> Result<Vec<u64>, String> {
+    whitelist::load(&app)
+}
+
+#[tauri::command]
+fn save_whitelist(app: AppHandle, ids: Vec<u64>) -> Result<(), String> {
+    whitelist::save(&app, ids)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .manage(WorkerBusy::default())
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -68,7 +82,12 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![load_cache, refresh_list])
+        .invoke_handler(tauri::generate_handler![
+            load_cache,
+            refresh_list,
+            load_whitelist,
+            save_whitelist
+        ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
 }

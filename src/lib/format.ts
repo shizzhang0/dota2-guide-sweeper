@@ -23,6 +23,31 @@ export function languageLabel(code: string | null): string {
   return LANGUAGE_LABELS[code] ?? code
 }
 
+const ROLE_LABELS: Record<string, string> = {
+  core: '核心',
+  support: '辅助',
+  offlane: '劣单',
+  roamer: '游走',
+  jungle: '打野',
+}
+
+/** 位置代码 → 中文；认不出的原文照样显示 */
+export function roleLabel(role: string | null): string {
+  if (!role) return '—'
+  return ROLE_LABELS[role] ?? role
+}
+
+/** 39236 → 39.2k */
+export function formatCount(n: number): string {
+  if (n < 1000) return String(n)
+  if (n < 100_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`
+  return `${Math.round(n / 1000)}k`
+}
+
+export function guideUrl(id: number): string {
+  return `https://steamcommunity.com/sharedfiles/filedetails/?id=${id}`
+}
+
 /** Unix 秒 → 2026-11-28 */
 export function formatDate(unix: number): string {
   if (!unix) return '—'

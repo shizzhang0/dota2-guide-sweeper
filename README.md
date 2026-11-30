@@ -8,7 +8,7 @@
 |---|---|---|
 | M0 | Steamworks 验证（结论见 [docs/steamworks-notes.md](docs/steamworks-notes.md)） | ✅ |
 | M1 | Tauri 骨架、Steam 子进程协议、刷新列表、表格展示 | ✅ |
-| M2 | 筛选、勾选、白名单、解析标题里的版本和位置 | |
+| M2 | 筛选、勾选、白名单、解析标题里的版本和位置、作者名 | ✅ |
 | M3 | 执行取消（备份、进度、报告）和从备份恢复 | |
 | M4 | 打包成 exe，补充边界情况的处理 | |
 
@@ -17,7 +17,8 @@
 - 通过本地 Steam 客户端（Steamworks `ISteamUGC`，appid 570）读取和修改订阅，不需要登录网页、不碰密码和 Cookie。
 - 界面进程**从不连接 Steam**。只有点"刷新列表"等操作时，才以 `--steam-worker` 参数启动同一个 exe 作为子进程，
   做完立刻退出。原因：程序连着 Steam 期间，Steam 会认为 Dota 2 在运行，此时启动不了 Dota 2。
-- 上次拉取的列表缓存在 `%APPDATA%\io.github.shizzhang0.dota2-guide-sweeper\cache.json`。
+- 数据存在 `%APPDATA%\io.github.shizzhang0.dota2-guide-sweeper\`：
+  `cache.json` 是上次拉取的列表，`whitelist.json` 是白名单（批量取消时跳过）。
 
 ## 开发
 
@@ -28,6 +29,8 @@ npm install
 npm run tauri dev      # 启动桌面应用
 npm run dev            # 只启动前端；在浏览器里打开时自动使用假数据，方便调界面
 npm run check          # 前端类型检查
+npm test               # 前端单元测试（筛选逻辑）
+cd src-tauri; cargo test   # 后端单元测试（标题解析）
 ```
 
 `steam_api64.dll` 由 `src-tauri/build.rs` 在构建时自动复制到 exe 旁边。
@@ -42,13 +45,16 @@ npm run check          # 前端类型检查
 
 ```
 src/                前端（Svelte 5 + TypeScript）
+  lib/filters.ts    筛选、统计、Shift 连选的纯函数（有单元测试）
+  lib/FilterPanel.svelte / GuideTable.svelte
 src-tauri/src/
   main.rs           入口：根据 --steam-worker 决定是界面还是子进程
   worker.rs         Steam 子进程：连接 Steam、执行请求、输出事件
   worker_client.rs  界面进程一侧：启动子进程、读取事件
   protocol.rs       两个进程之间的请求 / 事件定义
-  guide.rs          指南数据结构，从标签解析英雄和语言
+  guide.rs          指南数据结构，从标签解析英雄和语言、从标题解析版本和位置
   cache.rs          列表缓存
+  whitelist.rs      白名单
 docs/               实测记录
 ```
 

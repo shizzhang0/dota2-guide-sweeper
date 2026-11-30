@@ -17,10 +17,20 @@ pub enum Request {
     List,
 }
 
+/// 刷新列表分两个阶段，进度条分别显示
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Stage {
+    /// 查询指南详情
+    Details,
+    /// 获取作者昵称
+    Names,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Event {
-    Progress { done: usize, total: usize },
+    Progress { stage: Stage, done: usize, total: usize },
     Guides { guides: Vec<Guide> },
     Error { message: String },
 }

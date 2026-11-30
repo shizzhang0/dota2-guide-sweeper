@@ -3,17 +3,18 @@
 //! 只在执行操作的这几秒到几分钟里占用 Steam。连接期间 Steam 会认为
 //! Dota 2 正在运行，此时从 Steam 启动 Dota 2 会失败（已实测）。
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use steamworks::{
-    AppIDs, AppId, Client, PublishedFileId, QueryHandle, UGCType, UserList, UserListOrder,
+    AppIDs, AppId, Client, PublishedFileId, QueryHandle, SteamId, UGCType, UserList,
+    UserListOrder,
 };
 
 use crate::guide::Guide;
-use crate::protocol::{Event, LINE_PREFIX, Request};
+use crate::protocol::{Event, LINE_PREFIX, Request, Stage};
 
 pub const FLAG: &str = "--steam-worker";
 
@@ -23,6 +24,10 @@ const QUERY_PAGE: usize = 50;
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 /// 订阅列表最多翻这么多页（50 × 200 = 1 万条），防止服务器异常时死循环
 const MAX_USER_LIST_PAGES: u32 = 200;
+/// 等作者昵称的最长时间，超时的留空
+const NAMES_TIMEOUT: Duration = Duration::from_secs(10);
+/// Steam 还没拿到昵称时 GetFriendPersonaName 返回的占位符
+const UNKNOWN_NAME: &str = "[unknown]";
 
 fn emit(event: &Event) {
     let mut out = std::io::stdout().lock();
@@ -94,7 +99,7 @@ fn list(client: &Client) -> Result<Event, String> {
     let ugc = client.ugc();
     let local: HashSet<PublishedFileId> = ugc.subscribed_items(true).into_iter().collect();
     let total = local.len();
-    emit(&Event::Progress { done: 0, total });
+    emit(&Event::Progress { stage: Stage::Details, done: 0, total });
 
     let account = client.user().steam_id().account_id();
     let app = AppId(DOTA2_APP_ID);
@@ -120,7 +125,7 @@ fn list(client: &Client) -> Result<Event, String> {
                 guides.push(g);
             }
         }
-        emit(&Event::Progress { done: guides.len(), total });
+        emit(&Event::Progress { stage: Stage::Details, done: guides.len(), total });
         if returned < QUERY_PAGE || seen.len() == total {
             break;
         }
@@ -132,10 +137,58 @@ fn list(client: &Client) -> Result<Event, String> {
             .query_items(chunk.to_vec())
             .map_err(|_| format!("补查第 {} 批：创建查询失败", i + 1))?;
         guides.extend(run_query(client, handle).map_err(|e| format!("补查第 {} 批：{e}", i + 1))?);
-        emit(&Event::Progress { done: guides.len(), total });
+        emit(&Event::Progress { stage: Stage::Details, done: guides.len(), total });
     }
 
+    fill_owner_names(client, &mut guides);
     Ok(Event::Guides { guides })
+}
+
+/// 获取作者昵称。Steam 对不在好友列表里的用户需要异步请求，
+/// 拿不到的（超时、账号异常）留空，不影响其他功能。
+fn fill_owner_names(client: &Client, guides: &mut [Guide]) {
+    let friends = client.friends();
+    let owners: HashSet<u64> = guides.iter().filter_map(|g| g.owner.parse().ok()).collect();
+    let total = owners.len();
+
+    let resolve = |id: u64| -> Option<String> {
+        let name = friends.get_friend(SteamId::from_raw(id)).name();
+        (!name.is_empty() && name != UNKNOWN_NAME).then_some(name)
+    };
+
+    let mut names: HashMap<u64, String> = HashMap::with_capacity(total);
+    let mut pending: Vec<u64> = Vec::new();
+    for &id in &owners {
+        // 返回 false 表示本地已有缓存，可以直接读
+        if friends.request_user_information(SteamId::from_raw(id), true) {
+            pending.push(id);
+        } else if let Some(name) = resolve(id) {
+            names.insert(id, name);
+        }
+    }
+    emit(&Event::Progress { stage: Stage::Names, done: names.len(), total });
+
+    let start = Instant::now();
+    let mut last_emit = names.len();
+    while !pending.is_empty() && start.elapsed() < NAMES_TIMEOUT {
+        client.run_callbacks();
+        pending.retain(|&id| match resolve(id) {
+            Some(name) => {
+                names.insert(id, name);
+                false
+            }
+            None => true,
+        });
+        if names.len() >= last_emit + 10 || pending.is_empty() {
+            last_emit = names.len();
+            emit(&Event::Progress { stage: Stage::Names, done: names.len(), total });
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    for g in guides.iter_mut() {
+        g.owner_name = g.owner.parse().ok().and_then(|id: u64| names.get(&id).cloned());
+    }
 }
 
 fn run_query(client: &Client, handle: QueryHandle) -> Result<Vec<Guide>, String> {

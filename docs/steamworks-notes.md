@@ -18,8 +18,25 @@
 - 标签固定是三个：`hero build` + 英雄英文名（如 `Lion`、`Ogre Magi`）+ Steam 语言代码（`english`、`russian`、`schinese`……）。
   507 条全部能解析出英雄和语言。
 - 语言分布：english 271、russian 182、schinese 43、ukrainian 6、spanish 4、turkish 1。
-- 标题前缀带版本号和位置：`7.42a (Offlane) ...`、`7.32c (Поддержка) ...`。位置的文字随指南语言变化，
-  解析时需要对照表（M2 再整理）。
+- 标题前缀带版本号和位置：`7.42a (Offlane) ...`、`7.32c (Поддержка) ...`，是游戏自动加的。
+  507 条里 465 条有完整前缀；另有 20 条只在标题里写了版本号（`7.37e ...`、`[7.05+]`、`... 7.00(full support)`），
+  22 条完全没有版本号。有几条标题开头是 `215.192 (...)` 这种，不是版本号，所以只认 `6.xx` / `7.xx`。
+- 位置的文字随指南语言变化，实测见到的写法（解析规则在 `src-tauri/src/guide.rs`）：
+
+  | 位置 | 写法 |
+  |---|---|
+  | core 核心 | Core、Основа、核心 |
+  | support 辅助 | Support、Поддержка、Підтримка、辅助、Apoyo |
+  | offlane 劣单 | Offlane、Оффлэйн、劣单、Складна лінія、Solo lateral |
+  | roamer 游走 | Roamer、Роумер、游走 |
+  | jungle 打野 | Лесник、打野 |
+  | 未识别，保留原文 | Лідер（乌克兰语，对应哪个位置不确定） |
+
+## 作者昵称
+
+- 作者只给 SteamID。昵称要先调 `ISteamFriends::RequestUserInformation(id, true)`（只要名字），
+  返回 `true` 表示需要异步获取，之后泵回调，直到 `GetFriendPersonaName` 不再返回 `"[unknown]"`。
+- 实测 197 个作者在 2 秒内全部拿到，整个刷新（详情加昵称）约 2.7 秒。超时设为 10 秒，拿不到的留空。
 
 ## 取消订阅 / 重新订阅
 
