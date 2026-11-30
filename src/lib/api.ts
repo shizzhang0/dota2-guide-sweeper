@@ -1,7 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { guideUrl } from './format'
-import type { CacheFile, Progress } from './types'
+import type { BackupFile, BackupInfo, BatchOutcome, CacheFile, Progress } from './types'
 
 /**
  * 在浏览器里直接打开 Vite 开发服务器时（没有 Tauri 后端），
@@ -10,6 +10,16 @@ import type { CacheFile, Progress } from './types'
 const useMock = !isTauri()
 const mock = () => import('./mock')
 
+/** 调用一个会启动 Steam 子进程的命令，期间把进度转给 onProgress */
+async function withProgress<T>(onProgress: (p: Progress) => void, run: () => Promise<T>): Promise<T> {
+  const unlisten = await listen<Progress>('worker-progress', (e) => onProgress(e.payload))
+  try {
+    return await run()
+  } finally {
+    unlisten()
+  }
+}
+
 export async function loadCache(): Promise<CacheFile | null> {
   if (useMock) return (await mock()).mockCache()
   return invoke<CacheFile | null>('load_cache')
@@ -17,12 +27,34 @@ export async function loadCache(): Promise<CacheFile | null> {
 
 export async function refreshList(onProgress: (p: Progress) => void): Promise<CacheFile> {
   if (useMock) return (await mock()).mockRefresh(onProgress)
-  const unlisten = await listen<Progress>('worker-progress', (e) => onProgress(e.payload))
-  try {
-    return await invoke<CacheFile>('refresh_list')
-  } finally {
-    unlisten()
-  }
+  return withProgress(onProgress, () => invoke<CacheFile>('refresh_list'))
+}
+
+/** 批量取消订阅：后端会先排除白名单、写备份，做完后重新拉列表核对 */
+export async function unsubscribe(ids: number[], onProgress: (p: Progress) => void): Promise<BatchOutcome> {
+  if (useMock) return (await mock()).mockBatch(ids, false, onProgress)
+  return withProgress(onProgress, () => invoke<BatchOutcome>('unsubscribe', { ids }))
+}
+
+/** 重新订阅（撤销） */
+export async function resubscribe(ids: number[], onProgress: (p: Progress) => void): Promise<BatchOutcome> {
+  if (useMock) return (await mock()).mockBatch(ids, true, onProgress)
+  return withProgress(onProgress, () => invoke<BatchOutcome>('resubscribe', { ids }))
+}
+
+export async function listBackups(): Promise<BackupInfo[]> {
+  if (useMock) return (await mock()).mockListBackups()
+  return invoke<BackupInfo[]>('list_backups')
+}
+
+export async function loadBackup(name: string): Promise<BackupFile> {
+  if (useMock) return (await mock()).mockLoadBackup(name)
+  return invoke<BackupFile>('load_backup', { name })
+}
+
+export async function isDotaRunning(): Promise<boolean> {
+  if (useMock) return false
+  return invoke<boolean>('is_dota_running')
 }
 
 export async function loadWhitelist(): Promise<number[]> {

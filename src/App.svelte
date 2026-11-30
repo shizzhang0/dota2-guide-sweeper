@@ -1,16 +1,28 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
+  import BackupsDialog from './lib/BackupsDialog.svelte'
   import FilterPanel from './lib/FilterPanel.svelte'
   import GuideTable from './lib/GuideTable.svelte'
-  import { loadCache, loadWhitelist, openGuide, refreshList, saveWhitelist } from './lib/api'
+  import Modal from './lib/Modal.svelte'
+  import {
+    isDotaRunning,
+    loadCache,
+    loadWhitelist,
+    openGuide,
+    refreshList,
+    resubscribe,
+    saveWhitelist,
+    unsubscribe,
+  } from './lib/api'
   import { applyFilters, emptyFilters } from './lib/filters'
-  import { formatAgo } from './lib/format'
-  import type { CacheFile, Progress } from './lib/types'
+  import { formatAgo, formatDateTime, formatDuration } from './lib/format'
+  import type { BatchOutcome, CacheFile, Guide, Progress } from './lib/types'
 
   let cache = $state<CacheFile | null>(null)
   let loading = $state(true)
-  let refreshing = $state(false)
+  /** 正在进行的 Steam 操作；null 表示空闲 */
+  let busy = $state<'refresh' | 'unsubscribe' | 'subscribe' | null>(null)
   let progress = $state<Progress | null>(null)
   let error = $state<string | null>(null)
   // 让“x 分钟前”和“超过 N 天没更新”定时刷新
@@ -20,7 +32,14 @@
   const whitelist = new SvelteSet<number>()
   const selected = new SvelteSet<number>()
 
+  /** 确认框：要取消的指南 */
+  let confirm = $state<{ guides: Guide[]; skipped: number; dotaRunning: boolean } | null>(null)
+  /** 结果报告。guides 是操作前的快照，用来显示已经不在列表里的标题 */
+  let report = $state<{ kind: 'unsubscribe' | 'subscribe'; outcome: BatchOutcome; guides: Map<number, Guide> } | null>(null)
+  let showBackups = $state(false)
+
   const guides = $derived(cache?.guides ?? [])
+  const subscribedIds = $derived(new Set(guides.map((g) => g.id)))
   const filtered = $derived(applyFilters(guides, filters, whitelist, now))
   const filteredIds = $derived(new Set(filtered.map((g) => g.id)))
   const selectedOutside = $derived([...selected].filter((id) => !filteredIds.has(id)).length)
@@ -40,21 +59,67 @@
     return () => clearInterval(timer)
   })
 
-  async function refresh() {
-    refreshing = true
+  /** 换上新列表；已经不在订阅里的不再算选中 */
+  function applyCache(c: CacheFile) {
+    cache = c
+    const present = new Set(c.guides.map((g) => g.id))
+    for (const id of [...selected]) if (!present.has(id)) selected.delete(id)
+  }
+
+  async function runSteam<T>(kind: NonNullable<typeof busy>, task: () => Promise<T>): Promise<T | undefined> {
+    busy = kind
     error = null
     progress = null
     try {
-      cache = await refreshList((p) => (progress = p))
-      // 已经不在订阅里的不再算选中
-      const present = new Set(cache.guides.map((g) => g.id))
-      for (const id of [...selected]) if (!present.has(id)) selected.delete(id)
+      return await task()
     } catch (e) {
       error = String(e)
     } finally {
-      refreshing = false
+      busy = null
       progress = null
     }
+  }
+
+  const onProgress = (p: Progress) => (progress = p)
+
+  async function refresh() {
+    const c = await runSteam('refresh', () => refreshList(onProgress))
+    if (c) applyCache(c)
+  }
+
+  async function askUnsubscribe() {
+    const ids = [...selected].filter((id) => !whitelist.has(id))
+    const byId = new Map(guides.map((g) => [g.id, g]))
+    const targets = ids.map((id) => byId.get(id)).filter((g): g is Guide => !!g)
+    if (!targets.length) return
+    confirm = { guides: targets, skipped: selectedListed, dotaRunning: await isDotaRunning() }
+  }
+
+  async function doUnsubscribe() {
+    if (!confirm) return
+    const targets = confirm.guides
+    confirm = null
+    const outcome = await runSteam('unsubscribe', () => unsubscribe(targets.map((g) => g.id), onProgress))
+    if (!outcome) return
+    applyCache(outcome.cache)
+    report = { kind: 'unsubscribe', outcome, guides: new Map(targets.map((g) => [g.id, g])) }
+  }
+
+  async function doResubscribe(targets: Guide[]) {
+    report = null
+    showBackups = false
+    const outcome = await runSteam('subscribe', () => resubscribe(targets.map((g) => g.id), onProgress))
+    if (!outcome) return
+    applyCache(outcome.cache)
+    report = { kind: 'subscribe', outcome, guides: new Map(targets.map((g) => [g.id, g])) }
+  }
+
+  /** 撤销刚才那次取消：把成功取消的重新订阅回来 */
+  function undoReport() {
+    if (!report) return
+    const r = report
+    const targets = r.outcome.results.filter((x) => x.ok).map((x) => r.guides.get(x.id)!).filter(Boolean)
+    doResubscribe(targets)
   }
 
   /** 修改白名单并立即保存；保存失败时恢复原状 */
@@ -88,19 +153,27 @@
   }
 
   const percent = $derived(progress && progress.total > 0 ? (progress.done / progress.total) * 100 : 0)
-  const progressText = $derived(
-    !progress
-      ? '正在连接 Steam…'
-      : progress.stage === 'details'
-        ? `正在获取订阅（${progress.done} / ${progress.total}）`
-        : `正在获取作者名（${progress.done} / ${progress.total}）`,
-  )
+  const progressText = $derived.by(() => {
+    if (!progress) return '正在连接 Steam…'
+    const n = `（${progress.done} / ${progress.total}）`
+    // 批量操作做完后会重新拉一次列表来核对
+    const verifying = busy !== 'refresh' ? '核对结果：' : ''
+    switch (progress.stage) {
+      case 'unsubscribe': return `正在取消订阅${n}`
+      case 'subscribe': return `正在重新订阅${n}`
+      case 'details': return `${verifying}正在获取订阅${n}`
+      case 'names': return `${verifying}正在获取作者名${n}`
+    }
+  })
+
+  const okCount = $derived(report ? report.outcome.results.filter((r) => r.ok).length : 0)
+  const failed = $derived(report ? report.outcome.results.filter((r) => !r.ok) : [])
 </script>
 
 <main>
   <header>
-    <button class="primary" type="button" onclick={refresh} disabled={refreshing}>
-      {refreshing ? '正在刷新…' : '刷新列表'}
+    <button class="primary" type="button" onclick={refresh} disabled={busy !== null}>
+      {busy === 'refresh' ? '正在刷新…' : '刷新列表'}
     </button>
     <div class="status">
       {#if cache}
@@ -110,9 +183,12 @@
         还没有数据，点“刷新列表”从 Steam 拉取订阅
       {/if}
     </div>
+    <button type="button" class="right" onclick={() => (showBackups = true)} disabled={busy !== null}>
+      备份与恢复
+    </button>
   </header>
 
-  {#if refreshing}
+  {#if busy}
     <div class="notice" role="status">
       <div>{progressText}，完成前请勿启动 Dota 2</div>
       <div class="bar"><div class="bar-fill" style:width="{percent}%"></div></div>
@@ -127,7 +203,7 @@
   {/if}
 
   {#if cache && guides.length > 0}
-    <div class="body">
+    <div class="body" inert={busy !== null}>
       <FilterPanel {guides} bind:filters whitelistCount={whitelist.size} />
       <GuideTable
         guides={filtered}
@@ -149,15 +225,15 @@
         {/if}
       </div>
       <div class="actions">
-        <button type="button" onclick={selectAllFiltered} disabled={filtered.length === 0}>
+        <button type="button" onclick={selectAllFiltered} disabled={busy !== null || filtered.length === 0}>
           全选筛选结果（{filtered.length}）
         </button>
-        <button type="button" onclick={() => selected.clear()} disabled={selected.size === 0}>清空选择</button>
+        <button type="button" onclick={() => selected.clear()} disabled={busy !== null || selected.size === 0}>清空选择</button>
         <span class="sep"></span>
-        <button type="button" onclick={addSelectedToWhitelist} disabled={selected.size === 0}>加入白名单</button>
-        <button type="button" onclick={removeSelectedFromWhitelist} disabled={selectedListed === 0}>移出白名单</button>
+        <button type="button" onclick={addSelectedToWhitelist} disabled={busy !== null || selected.size === 0}>加入白名单</button>
+        <button type="button" onclick={removeSelectedFromWhitelist} disabled={busy !== null || selectedListed === 0}>移出白名单</button>
         <span class="sep"></span>
-        <button type="button" class="primary" disabled title="下一阶段（M3）实现">
+        <button type="button" class="primary" onclick={askUnsubscribe} disabled={busy !== null || toUnsubscribe === 0}>
           取消订阅{toUnsubscribe > 0 ? ` ${toUnsubscribe} 条` : ''}
         </button>
       </div>
@@ -174,6 +250,73 @@
   {/if}
 </main>
 
+{#if confirm}
+  {@const c = confirm}
+  <Modal title="取消订阅 {c.guides.length} 条指南？" onClose={() => (confirm = null)}>
+    <ul class="preview">
+      {#each c.guides.slice(0, 8) as g (g.id)}
+        <li title={g.title}>{g.title}</li>
+      {/each}
+      {#if c.guides.length > 8}<li class="muted">…等共 {c.guides.length} 条</li>{/if}
+    </ul>
+    {#if c.skipped > 0}<p class="muted">另有 {c.skipped} 条在白名单里，会跳过。</p>{/if}
+    <p>取消前会自动备份，可以在“备份与恢复”里随时撤销。</p>
+    <p class="muted">
+      预计需要{formatDuration(c.guides.length * 0.35 + 6)}。期间工具会连着 Steam，这时无法启动 Dota 2。
+    </p>
+    {#if c.dotaRunning}
+      <p class="warn">Dota 2 正在运行：取消后，游戏里的指南列表可能要重启游戏才会更新。</p>
+    {/if}
+    {#snippet actions()}
+      <button type="button" onclick={() => (confirm = null)}>先不了</button>
+      <button type="button" class="primary" onclick={doUnsubscribe}>取消订阅 {c.guides.length} 条</button>
+    {/snippet}
+  </Modal>
+{/if}
+
+{#if report}
+  {@const r = report}
+  <Modal
+    title={r.kind === 'unsubscribe' ? '取消订阅完成' : '重新订阅完成'}
+    onClose={() => (report = null)}
+  >
+    <p class="big">
+      {r.kind === 'unsubscribe' ? '已取消' : '已重新订阅'} <strong>{okCount}</strong> 条
+      {#if failed.length > 0}· <span class="fail">失败 {failed.length} 条</span>{/if}
+    </p>
+    {#if r.outcome.skippedWhitelisted > 0}
+      <p class="muted">{r.outcome.skippedWhitelisted} 条在白名单里，已跳过。</p>
+    {/if}
+    {#if failed.length > 0}
+      <ul class="failures">
+        {#each failed as f (f.id)}
+          <li>
+            <span class="title" title={r.guides.get(f.id)?.title}>{r.guides.get(f.id)?.title ?? f.id}</span>
+            <span class="reason">{f.error ?? '未知错误'}</span>
+          </li>
+        {/each}
+      </ul>
+      <p class="muted">失败的仍在订阅里，可以稍后重新选中再试。</p>
+    {/if}
+    {#if r.outcome.backup}
+      <p class="muted">备份已保存：{formatDateTime(r.outcome.backup.createdAt)}（{r.outcome.backup.count} 条）</p>
+    {/if}
+    {#if r.outcome.refreshError}
+      <p class="warn">操作后刷新列表失败（{r.outcome.refreshError}），列表是根据结果推算的，建议稍后手动刷新。</p>
+    {/if}
+    {#snippet actions()}
+      {#if r.kind === 'unsubscribe' && okCount > 0}
+        <button type="button" onclick={undoReport}>撤销本次（重新订阅 {okCount} 条）</button>
+      {/if}
+      <button type="button" class="primary" onclick={() => (report = null)}>好的</button>
+    {/snippet}
+  </Modal>
+{/if}
+
+{#if showBackups}
+  <BackupsDialog {subscribedIds} onRestore={doResubscribe} onClose={() => (showBackups = false)} />
+{/if}
+
 <style>
   main {
     display: flex;
@@ -188,6 +331,7 @@
     border-bottom: 1px solid var(--border);
     background: var(--surface);
   }
+  header .right { margin-left: auto; }
   .status { color: var(--text-muted); }
   .status strong { color: var(--text); }
   .notice, .error {
@@ -223,6 +367,7 @@
     min-height: 0;
     display: flex;
   }
+  .body[inert] { opacity: 0.6; }
   footer {
     display: flex;
     align-items: center;
@@ -260,4 +405,34 @@
     color: var(--text-muted);
   }
   .empty p { margin: 0; }
+  :global(dialog) p { margin: 0 0 8px; }
+  .preview, .failures {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    list-style: none;
+    border-radius: 6px;
+    background: var(--bg);
+  }
+  .preview li {
+    padding: 2px 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .failures { max-height: 200px; overflow-y: auto; }
+  .failures li {
+    display: flex;
+    gap: 12px;
+    padding: 3px 0;
+  }
+  .failures .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .failures .reason { flex-shrink: 0; color: var(--danger-text); font-size: 12px; }
+  .big { font-size: 15px; }
+  .fail { color: var(--danger-text); }
+  .warn {
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--warn-bg);
+    color: var(--warn-text);
+  }
 </style>

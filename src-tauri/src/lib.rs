@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod cache;
 pub mod guide;
 pub mod protocol;
@@ -5,24 +6,95 @@ mod whitelist;
 pub mod worker;
 mod worker_client;
 
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
+use backup::{BackupFile, BackupInfo};
 use cache::CacheFile;
-use protocol::{Event, Request, Stage};
+use protocol::{Event, ItemResult, Request, Stage};
 
-/// 同一时间只允许一个 Steam 子进程
+/// 同一时间只允许一个 Steam 操作
 #[derive(Default)]
 struct WorkerBusy(AtomicBool);
+
+/// 占用期间持有；不管从哪条路径返回都会释放
+struct BusyGuard<'a>(&'a AtomicBool);
+
+impl<'a> BusyGuard<'a> {
+    fn acquire(busy: &'a WorkerBusy) -> Result<Self, String> {
+        if busy.0.swap(true, Ordering::SeqCst) {
+            return Err("已有 Steam 操作在进行中".into());
+        }
+        Ok(BusyGuard(&busy.0))
+    }
+}
+
+impl Drop for BusyGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
 
 #[derive(Clone, Serialize)]
 struct ProgressPayload {
     stage: Stage,
     done: usize,
     total: usize,
+}
+
+/// 批量取消 / 重新订阅的结果
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BatchOutcome {
+    results: Vec<ItemResult>,
+    /// 取消订阅前写的备份；重新订阅时为空
+    backup: Option<BackupInfo>,
+    /// 因为在白名单里而跳过的数量
+    skipped_whitelisted: usize,
+    /// 操作后的最新列表
+    cache: CacheFile,
+    /// 操作后重新拉列表失败时的原因（这时 cache 是根据结果推算的）
+    refresh_error: Option<String>,
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()
+}
+
+/// 在后台线程启动 Steam 子进程，把进度转发给前端
+async fn run_worker(app: &AppHandle, request: Request) -> Result<Event, String> {
+    let app2 = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        worker_client::call(&request, |ev| {
+            if let Event::Progress { stage, done, total } = ev {
+                let payload = ProgressPayload { stage: *stage, done: *done, total: *total };
+                let _ = app2.emit("worker-progress", payload);
+            }
+        })
+    })
+    .await
+    .map_err(|e| format!("后台任务失败：{e}"))?
+}
+
+/// 拉取最新列表并写入缓存
+async fn fetch_and_cache(app: &AppHandle) -> Result<CacheFile, String> {
+    let Event::Guides { guides } = run_worker(app, Request::List).await? else {
+        return Err("Steam 子进程返回了意外的结果".into());
+    };
+    let cache = CacheFile { fetched_at: now_secs(), guides };
+    cache::save(app, &cache)?;
+    Ok(cache)
+}
+
+async fn run_batch(app: &AppHandle, request: Request) -> Result<Vec<ItemResult>, String> {
+    match run_worker(app, request).await? {
+        Event::Batch { results } => Ok(results),
+        _ => Err("Steam 子进程返回了意外的结果".into()),
+    }
 }
 
 #[tauri::command]
@@ -32,29 +104,107 @@ fn load_cache(app: AppHandle) -> Result<Option<CacheFile>, String> {
 
 #[tauri::command]
 async fn refresh_list(app: AppHandle, busy: State<'_, WorkerBusy>) -> Result<CacheFile, String> {
-    if busy.0.swap(true, Ordering::SeqCst) {
-        return Err("已有 Steam 操作在进行中".into());
-    }
-    let app2 = app.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        worker_client::call(&Request::List, |ev| {
-            if let Event::Progress { stage, done, total } = ev {
-                let payload = ProgressPayload { stage: *stage, done: *done, total: *total };
-                let _ = app2.emit("worker-progress", payload);
-            }
-        })
-    })
-    .await
-    .map_err(|e| format!("后台任务失败：{e}"));
-    busy.0.store(false, Ordering::SeqCst);
+    let _guard = BusyGuard::acquire(&busy)?;
+    fetch_and_cache(&app).await
+}
 
-    let Event::Guides { guides } = result?? else {
-        return Err("Steam 子进程返回了意外的结果".into());
+/// 批量取消订阅：过滤白名单 → 写备份 → 逐条取消 → 重新拉列表核对。
+#[tauri::command]
+async fn unsubscribe(
+    app: AppHandle,
+    busy: State<'_, WorkerBusy>,
+    ids: Vec<u64>,
+) -> Result<BatchOutcome, String> {
+    let _guard = BusyGuard::acquire(&busy)?;
+
+    // 前端已经排除过白名单，这里再排除一次，防止界面状态和文件不一致
+    let listed: HashSet<u64> = whitelist::load(&app)?.into_iter().collect();
+    let requested: Vec<u64> = dedup(ids);
+    let skipped_whitelisted = requested.iter().filter(|id| listed.contains(id)).count();
+
+    let old = cache::load(&app)?.ok_or("还没有订阅列表，请先刷新")?;
+    let by_id: HashMap<u64, &guide::Guide> = old.guides.iter().map(|g| (g.id, g)).collect();
+    let targets: Vec<guide::Guide> = requested
+        .iter()
+        .filter(|id| !listed.contains(id))
+        .filter_map(|id| by_id.get(id).map(|g| (*g).clone()))
+        .collect();
+    if targets.is_empty() {
+        return Err("没有需要取消的指南（选中的都在白名单里，或已不在订阅列表中）".into());
+    }
+
+    // 先备份，备份失败就不动订阅
+    let backup = backup::create(&app, now_secs(), targets.clone())?;
+    let ids: Vec<u64> = targets.iter().map(|g| g.id).collect();
+    let mut results = run_batch(&app, Request::Unsubscribe { ids }).await?;
+
+    let (cache, refresh_error) = match fetch_and_cache(&app).await {
+        Ok(c) => {
+            let still: HashSet<u64> = c.guides.iter().map(|g| g.id).collect();
+            for r in results.iter_mut().filter(|r| r.ok && still.contains(&r.id)) {
+                r.ok = false;
+                r.error = Some("Steam 报告成功，但刷新后仍在订阅列表里".into());
+            }
+            (c, None)
+        }
+        Err(e) => {
+            // 拉列表失败：按回调结果从旧缓存里删掉，下次刷新会纠正
+            let gone: HashSet<u64> = results.iter().filter(|r| r.ok).map(|r| r.id).collect();
+            let guides = old.guides.into_iter().filter(|g| !gone.contains(&g.id)).collect();
+            let c = CacheFile { fetched_at: old.fetched_at, guides };
+            let _ = cache::save(&app, &c);
+            (c, Some(e))
+        }
     };
-    let fetched_at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
-    let cache = CacheFile { fetched_at, guides };
-    cache::save(&app, &cache)?;
-    Ok(cache)
+
+    Ok(BatchOutcome { results, backup: Some(backup), skipped_whitelisted, cache, refresh_error })
+}
+
+/// 重新订阅（撤销）：逐条订阅 → 重新拉列表核对。
+#[tauri::command]
+async fn resubscribe(
+    app: AppHandle,
+    busy: State<'_, WorkerBusy>,
+    ids: Vec<u64>,
+) -> Result<BatchOutcome, String> {
+    let _guard = BusyGuard::acquire(&busy)?;
+    let ids = dedup(ids);
+    if ids.is_empty() {
+        return Err("没有选择要重新订阅的指南".into());
+    }
+    let mut results = run_batch(&app, Request::Subscribe { ids }).await?;
+
+    let (cache, refresh_error) = match fetch_and_cache(&app).await {
+        Ok(c) => {
+            let present: HashSet<u64> = c.guides.iter().map(|g| g.id).collect();
+            for r in results.iter_mut().filter(|r| r.ok && !present.contains(&r.id)) {
+                r.ok = false;
+                r.error = Some("Steam 报告成功，但刷新后不在订阅列表里".into());
+            }
+            (c, None)
+        }
+        Err(e) => {
+            let c = cache::load(&app)?.unwrap_or(CacheFile { fetched_at: 0, guides: Vec::new() });
+            (c, Some(e))
+        }
+    };
+
+    Ok(BatchOutcome { results, backup: None, skipped_whitelisted: 0, cache, refresh_error })
+}
+
+fn dedup(ids: Vec<u64>) -> Vec<u64> {
+    let mut seen = HashSet::new();
+    ids.into_iter().filter(|id| seen.insert(*id)).collect()
+}
+
+#[tauri::command]
+fn list_backups(app: AppHandle) -> Result<Vec<BackupInfo>, String> {
+    backup::list(&app)
+}
+
+#[tauri::command]
+fn load_backup(app: AppHandle, name: String) -> Result<BackupFile, String> {
+    backup::load(&app, &name)
 }
 
 #[tauri::command]
@@ -65,6 +215,25 @@ fn load_whitelist(app: AppHandle) -> Result<Vec<u64>, String> {
 #[tauri::command]
 fn save_whitelist(app: AppHandle, ids: Vec<u64>) -> Result<(), String> {
     whitelist::save(&app, ids)
+}
+
+/// Dota 2 是否正在运行（运行中取消订阅，游戏里的指南列表可能要重启游戏才更新）
+#[tauri::command]
+async fn is_dota_running() -> bool {
+    tauri::async_runtime::spawn_blocking(|| {
+        let mut cmd = std::process::Command::new("tasklist");
+        cmd.args(["/FI", "IMAGENAME eq dota2.exe", "/NH", "/FO", "CSV"]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
+        cmd.output()
+            .map(|o| String::from_utf8_lossy(&o.stdout).to_ascii_lowercase().contains("\"dota2.exe\""))
+            .unwrap_or(false)
+    })
+    .await
+    .unwrap_or(false)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -85,8 +254,13 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_cache,
             refresh_list,
+            unsubscribe,
+            resubscribe,
+            list_backups,
+            load_backup,
             load_whitelist,
-            save_whitelist
+            save_whitelist,
+            is_dota_running
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
