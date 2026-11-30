@@ -39,7 +39,6 @@ function fakeGuides(n: number): Guide[] {
 const ALL = fakeGuides(120)
 const subscribed = new Set(ALL.map((g) => g.id))
 let fetchedAt = nowSec() - 3600
-let whitelist: number[] = [ALL[2].id]
 const backups: BackupFile[] = []
 
 const ACCOUNT = { steamId: '76561198000000001', name: '示例账号' }
@@ -63,8 +62,7 @@ export async function mockRefresh(onProgress: (p: Progress) => void): Promise<Ca
 
 /** 模拟批量操作：每 13 条里有 1 条失败，方便看失败的展示 */
 export async function mockBatch(ids: number[], subscribe: boolean, onProgress: (p: Progress) => void): Promise<BatchOutcome> {
-  const listed = new Set(whitelist)
-  const targets = subscribe ? ids : ids.filter((id) => !listed.has(id) && subscribed.has(id))
+  const targets = subscribe ? ids : ids.filter((id) => subscribed.has(id))
   let backup: BackupInfo | null = null
   if (!subscribe) {
     const createdAt = nowSec()
@@ -84,7 +82,6 @@ export async function mockBatch(ids: number[], subscribe: boolean, onProgress: (
   return {
     results,
     backup,
-    skippedWhitelisted: subscribe ? 0 : ids.length - targets.length,
     cache: snapshot(),
     refreshError: null,
     aborted: null,
@@ -122,12 +119,4 @@ export async function mockSteamReady() {
     throw new Error('Steam 客户端没有登录（或处于离线模式），请登录后再试')
   }
   return ACCOUNT
-}
-
-export async function mockLoadWhitelist(): Promise<number[]> {
-  return [...whitelist]
-}
-
-export async function mockSaveWhitelist(ids: number[]): Promise<void> {
-  whitelist = [...ids]
 }

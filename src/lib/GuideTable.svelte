@@ -9,8 +9,6 @@
     guides,
     now,
     selected,
-    whitelist,
-    onToggleWhitelist,
     onOpen,
     emptyText,
   }: {
@@ -18,8 +16,6 @@
     /** 当前时间（Unix 秒），算“多久前更新” */
     now: number
     selected: SvelteSet<number>
-    whitelist: ReadonlySet<number>
-    onToggleWhitelist: (id: number) => void
     onOpen: (id: number) => void
     /** 列表为空时显示的话 */
     emptyText: string
@@ -63,8 +59,7 @@
       return c * dir || a.id - b.id
     })
   })
-  /** 可以勾选的（一直保留的不能勾） */
-  const order = $derived(sorted.filter((g) => !whitelist.has(g.id)).map((g) => g.id))
+  const order = $derived(sorted.map((g) => g.id))
 
   const selectedVisible = $derived(order.filter((id) => selected.has(id)).length)
   const allChecked = $derived(order.length > 0 && selectedVisible === order.length)
@@ -76,9 +71,8 @@
   }
 
   function onRowClick(e: MouseEvent, id: number) {
-    // 星标和打开链接的按钮自己处理
+    // 打开链接的按钮自己处理
     if ((e.target as HTMLElement).closest('button')) return
-    if (whitelist.has(id)) return
     const on = !selected.has(id)
     const ids = e.shiftKey ? rangeIds(order, anchor, id) : [id]
     ids.forEach((x) => (on ? selected.add(x) : selected.delete(x)))
@@ -101,7 +95,7 @@
 <div class="table-wrap">
   <table>
     <colgroup>
-      <col class="col-check" /><col class="col-star" />
+      <col class="col-check" />
       {#each columns as col (col.key)}<col class={col.cls} />{/each}
     </colgroup>
     <thead>
@@ -115,7 +109,6 @@
             onchange={toggleAllVisible}
           />
         </th>
-        <th><span class="sr-only">一直保留</span></th>
         {#each columns as col (col.key)}
           <th aria-sort={sortKey === col.key ? (sortDesc ? 'descending' : 'ascending') : 'none'}>
             <button type="button" class="sort" class:on={sortKey === col.key} onclick={() => toggleSort(col.key)}>
@@ -131,26 +124,10 @@
     <tbody>
       {#each sorted as g (g.id)}
         {@const isSel = selected.has(g.id)}
-        {@const listed = whitelist.has(g.id)}
         {@const sub = subline(g)}
-        <tr class:sel={isSel} class:kept={listed} onclick={(e) => onRowClick(e, g.id)} onmousedown={preventShiftTextSelect}>
+        <tr class:sel={isSel} onclick={(e) => onRowClick(e, g.id)} onmousedown={preventShiftTextSelect}>
           <td class="check">
-            <input type="checkbox" checked={isSel} disabled={listed} aria-label="选择 {g.title}" />
-          </td>
-          <td class="star-cell">
-            <button
-              type="button"
-              class="star"
-              class:on={listed}
-              title={listed ? '一直保留：清理时总是跳过（点击取消）' : '一直保留：以后清理时都跳过它'}
-              aria-pressed={listed}
-              aria-label="一直保留"
-              onclick={() => onToggleWhitelist(g.id)}
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true"
-                ><path d="M8 1.6 9.9 5.6 14.3 6.1 11 9.1 11.9 13.5 8 11.3 4.1 13.5 5 9.1 1.7 6.1 6.1 5.6Z" /></svg
-              >
-            </button>
+            <input type="checkbox" checked={isSel} aria-label="选择 {g.title}" />
           </td>
           <td>
             {#if g.patch}
@@ -177,7 +154,7 @@
           <td class="votes num" title="赞 {g.upvotes} / 踩 {g.downvotes}">{formatCount(g.upvotes)}</td>
         </tr>
       {:else}
-        <tr class="empty-row"><td colspan="7">{emptyText}</td></tr>
+        <tr class="empty-row"><td colspan="6">{emptyText}</td></tr>
       {/each}
     </tbody>
   </table>
@@ -200,7 +177,6 @@
     table-layout: fixed;
   }
   .col-check { width: 40px; }
-  .col-star { width: 30px; }
   .col-patch { width: 76px; }
   .col-title { width: auto; }
   .col-author { width: 140px; }
@@ -247,7 +223,6 @@
     text-overflow: ellipsis;
   }
   td.check { padding-left: 13px; padding-right: 0; }
-  td.star-cell { padding: 0; text-align: center; }
   tbody tr { cursor: pointer; }
   tbody tr:hover td { background: var(--hover); }
   tbody tr.sel td { background: var(--sel-bg); }
@@ -266,10 +241,6 @@
   }
   .ptag:not(.none) { color: var(--stale); background: color-mix(in srgb, var(--stale) 16%, transparent); }
   .ptag.none { color: var(--faint); }
-  /* 一直保留的：不能勾，整行压暗 */
-  tbody tr.kept { cursor: default; }
-  tbody tr.kept td:not(.star-cell) { opacity: 0.5; }
-  tbody tr.kept .ptag { color: var(--muted); background: var(--raised); }
 
   .title-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .stack { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.3; }
@@ -290,7 +261,7 @@
   .age.stale { color: var(--stale); }
   .votes { color: var(--ink); }
 
-  button.star, button.open {
+  button.open {
     display: inline-flex;
     padding: 4px;
     border: none;
@@ -299,15 +270,11 @@
     color: var(--faint);
     cursor: pointer;
   }
-  button.star svg, button.open svg { width: 15px; height: 15px; }
-  button.star svg { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; }
-  button.star.on { color: var(--star); }
-  button.star.on svg { fill: currentColor; }
+  button.open svg { width: 15px; height: 15px; }
   button.open { flex-shrink: 0; opacity: 0; }
   button.open svg { fill: none; stroke: currentColor; stroke-width: 1.4; }
   tr:hover button.open, button.open:focus-visible { opacity: 1; }
-  button.star:hover, button.open:hover { background: var(--raised); color: var(--ink); }
-  button.star.on:hover { color: var(--star); }
+  button.open:hover { background: var(--raised); color: var(--ink); }
 
   .empty-row td {
     height: auto;

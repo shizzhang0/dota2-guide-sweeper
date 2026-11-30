@@ -10,11 +10,9 @@
     isDotaRunning,
     isSteamRunning,
     loadCache,
-    loadWhitelist,
     openGuide,
     refreshList,
     resubscribe,
-    saveWhitelist,
     unsubscribe,
   } from './lib/api'
   import { defaultCutoff, inRange, matchesKeyword, patchMajors, type Range } from './lib/filters'
@@ -34,11 +32,10 @@
   /** 用户选的清理范围；null 表示用默认的（见 defaultCutoff） */
   let chosenRange = $state<Range | null>(null)
   let keyword = $state('')
-  const whitelist = new SvelteSet<number>()
   const selected = new SvelteSet<number>()
 
   /** 确认框：要取消的指南 */
-  let confirm = $state<{ guides: Guide[]; skipped: number; dotaRunning: boolean } | null>(null)
+  let confirm = $state<{ guides: Guide[]; dotaRunning: boolean } | null>(null)
   /** 结果报告。guides 是操作前的快照，用来显示已经不在列表里的标题 */
   let report = $state<{ kind: 'unsubscribe' | 'subscribe'; outcome: BatchOutcome; guides: Map<number, Guide> } | null>(null)
   let showBackups = $state(false)
@@ -67,13 +64,7 @@
   const candidates = $derived(guides.filter((g) => inRange(g, range)))
   const shown = $derived(candidates.filter((g) => matchesKeyword(g, keyword)))
   const shownIds = $derived(new Set(shown.map((g) => g.id)))
-  const keptInRange = $derived(candidates.filter((g) => whitelist.has(g.id)).length)
-  /** 列表里能勾的（一直保留的不能勾） */
-  const selectable = $derived(shown.filter((g) => !whitelist.has(g.id)))
   const selectedHidden = $derived([...selected].filter((id) => !shownIds.has(id)).length)
-  const selectedListed = $derived([...selected].filter((id) => whitelist.has(id)).length)
-  /** 真正会被取消订阅的数量（一直保留的会跳过） */
-  const toUnsubscribe = $derived(selected.size - selectedListed)
   const hasVersions = $derived(patchMajors(guides).length > 0)
 
   const rangeText = $derived.by(() => {
@@ -100,11 +91,8 @@
   }
 
   onMount(() => {
-    Promise.all([loadCache(), loadWhitelist()])
-      .then(([c, wl]) => {
-        cache = c
-        wl.forEach((id) => whitelist.add(id))
-      })
+    loadCache()
+      .then((c) => (cache = c))
       .catch((e) => (error = String(e)))
       .finally(() => (loading = false))
     const timer = setInterval(() => (now = Date.now() / 1000), 30_000)
@@ -141,12 +129,11 @@
   }
 
   async function askUnsubscribe() {
-    const ids = [...selected].filter((id) => !whitelist.has(id))
     const byId = new Map(guides.map((g) => [g.id, g]))
-    const targets = ids.map((id) => byId.get(id)).filter((g): g is Guide => !!g)
+    const targets = [...selected].map((id) => byId.get(id)).filter((g): g is Guide => !!g)
     if (!targets.length) return
     if (!(await ensureSteam(`取消订阅 ${targets.length} 条`))) return
-    confirm = { guides: targets, skipped: selectedListed, dotaRunning: await isDotaRunning() }
+    confirm = { guides: targets, dotaRunning: await isDotaRunning() }
   }
 
   async function doUnsubscribe() {
@@ -177,32 +164,8 @@
     doResubscribe(targets, r.outcome.backup?.account?.steamId ?? null)
   }
 
-  /** 修改白名单并立即保存；保存失败时恢复原状 */
-  async function updateWhitelist(change: () => void) {
-    const before = [...whitelist]
-    change()
-    try {
-      await saveWhitelist([...whitelist])
-    } catch (e) {
-      whitelist.clear()
-      before.forEach((id) => whitelist.add(id))
-      error = `保存“一直保留”失败：${e}`
-    }
-  }
-
-  /** 一直保留：清理时总是跳过，所以也从选择里去掉 */
-  const toggleWhitelist = (id: number) =>
-    updateWhitelist(() => {
-      if (whitelist.has(id)) {
-        whitelist.delete(id)
-      } else {
-        whitelist.add(id)
-        selected.delete(id)
-      }
-    })
-
   function selectAllShown() {
-    selectable.forEach((g) => selected.add(g.id))
+    shown.forEach((g) => selected.add(g.id))
   }
 
   async function open(id: number) {
@@ -280,7 +243,6 @@
           {#if rangeText}
             <span class="count num">{candidates.length}</span>
             <span class="of">条 · {rangeText}</span>
-            {#if keptInRange > 0}<span class="muted">· 其中 {keptInRange} 条标了一直保留</span>{/if}
           {:else}
             <span class="of">{hasVersions ? '还没选要清理的版本' : '勾选上面的“也列出标题里没有版本号的”来清理'}</span>
           {/if}
@@ -292,30 +254,28 @@
           guides={shown}
           {now}
           {selected}
-          {whitelist}
           {emptyText}
-          onToggleWhitelist={toggleWhitelist}
           onOpen={open}
         />
 
         <div class="actionbar" class:active={selected.size > 0}>
           <div class="summary">
             {#if selected.size === 0}
-              <span class="muted">勾选要取消订阅的指南，按住 Shift 可以连选。想留着的点星标，以后清理都会跳过它。</span>
+              <span class="muted">勾选要取消订阅的指南，按住 Shift 可以连选。取消前会自动备份，删错了可以恢复。</span>
             {:else}
               已选 <strong class="num">{selected.size}</strong> 条
               {#if selectedHidden > 0}<span class="muted">· 其中 {selectedHidden} 条被搜索隐藏了</span>{/if}
             {/if}
           </div>
           <div class="actions">
-            <button type="button" onclick={selectAllShown} disabled={busy !== null || selectable.length === 0}>
-              全选 {selectable.length} 条
+            <button type="button" onclick={selectAllShown} disabled={busy !== null || shown.length === 0}>
+              全选 {shown.length} 条
             </button>
             {#if selected.size > 0}
               <button type="button" onclick={() => selected.clear()} disabled={busy !== null}>清空</button>
             {/if}
-            <button type="button" class="danger" onclick={askUnsubscribe} disabled={busy !== null || toUnsubscribe === 0}>
-              取消订阅{toUnsubscribe > 0 ? ` ${toUnsubscribe} 条` : ''}
+            <button type="button" class="danger" onclick={askUnsubscribe} disabled={busy !== null || selected.size === 0}>
+              取消订阅{selected.size > 0 ? ` ${selected.size} 条` : ''}
             </button>
           </div>
         </div>
@@ -351,7 +311,6 @@
       {/each}
       {#if c.guides.length > 8}<li class="muted">…等共 {c.guides.length} 条</li>{/if}
     </ul>
-    {#if c.skipped > 0}<p class="muted">另有 {c.skipped} 条标了一直保留，会跳过。</p>{/if}
     <p>取消前会自动备份，可以在“备份与恢复”里随时撤销。</p>
     <p class="muted">
       预计需要{formatDuration(c.guides.length * 0.35 + 6)}。期间工具会连着 Steam，这时无法启动 Dota 2。
@@ -380,9 +339,6 @@
     </div>
     {#if r.outcome.aborted}
       <p class="warn">中途停止了：{r.outcome.aborted}。没做完的条目没有改动，确认 Steam 正常后可以重新选中再试。</p>
-    {/if}
-    {#if r.outcome.skippedWhitelisted > 0}
-      <p class="muted">{r.outcome.skippedWhitelisted} 条标了一直保留，已跳过。</p>
     {/if}
     {#if failed.length > 0}
       <ul class="failures">
@@ -522,7 +478,6 @@
   }
   .count { font-size: 24px; font-weight: 600; line-height: 1; }
   .of { color: var(--muted); white-space: nowrap; }
-  .toolbar .muted { white-space: nowrap; }
   .search { width: 280px; flex-shrink: 0; align-self: center; }
 
   .actionbar {

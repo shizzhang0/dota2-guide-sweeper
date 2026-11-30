@@ -30,7 +30,7 @@ export async function refreshList(onProgress: (p: Progress) => void): Promise<Ca
   return withProgress(onProgress, () => invoke<CacheFile>('refresh_list'))
 }
 
-/** 批量取消订阅：后端会先排除白名单、写备份，做完后重新拉列表核对 */
+/** 批量取消订阅：后端会先写备份，做完后重新拉列表核对 */
 export async function unsubscribe(ids: number[], onProgress: (p: Progress) => void): Promise<BatchOutcome> {
   if (useMock) return (await mock()).mockBatch(ids, false, onProgress)
   return withProgress(onProgress, () => invoke<BatchOutcome>('unsubscribe', { ids }))
@@ -80,16 +80,6 @@ export async function launchSteam(): Promise<void> {
 export async function steamReady(): Promise<Account> {
   if (useMock) return (await mock()).mockSteamReady()
   return invoke<Account>('steam_ready')
-}
-
-export async function loadWhitelist(): Promise<number[]> {
-  if (useMock) return (await mock()).mockLoadWhitelist()
-  return invoke<number[]>('load_whitelist')
-}
-
-export async function saveWhitelist(ids: number[]): Promise<void> {
-  if (useMock) return (await mock()).mockSaveWhitelist(ids)
-  return invoke('save_whitelist', { ids })
 }
 
 /** 用系统默认浏览器打开指南的创意工坊页面 */
