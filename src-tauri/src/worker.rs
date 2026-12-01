@@ -45,15 +45,16 @@ fn emit(event: &Event) {
 
 /// 子进程入口，返回进程退出码。
 pub fn run() -> i32 {
+    crate::i18n::init_from_env();
     let mut line = String::new();
     if let Err(e) = std::io::stdin().lock().read_line(&mut line) {
-        emit(&Event::Error { message: format!("读取请求失败：{e}") });
+        emit(&Event::Error { message: crate::tr!("读取请求失败：{e}", "Couldn’t read the request: {e}") });
         return 1;
     }
     let request: Request = match serde_json::from_str(line.trim()) {
         Ok(r) => r,
         Err(e) => {
-            emit(&Event::Error { message: format!("请求格式错误：{e}") });
+            emit(&Event::Error { message: crate::tr!("请求格式错误：{e}", "Malformed request: {e}") });
             return 1;
         }
     };
@@ -62,14 +63,20 @@ pub fn run() -> i32 {
         Ok(c) => c,
         Err(e) => {
             emit(&Event::Error {
-                message: format!("连接 Steam 失败，请确认 Steam 客户端已登录并在运行（{e:?}）"),
+                message: crate::tr!(
+                    "连接 Steam 失败，请确认 Steam 客户端已登录并在运行（{e:?}）",
+                    "Couldn’t connect to Steam. Make sure the Steam client is running and signed in ({e:?})"
+                ),
             });
             return 2;
         }
     };
 
     if !client.user().logged_on() {
-        emit(&Event::Error { message: "Steam 客户端没有登录（或处于离线模式），请登录后再试".into() });
+        emit(&Event::Error { message: crate::tr!(
+                "Steam 客户端没有登录（或处于离线模式），请登录后再试",
+                "Steam isn’t signed in (or is in offline mode). Sign in and try again."
+            ) });
         return 2;
     }
 
@@ -106,8 +113,9 @@ fn current_account(client: &Client) -> Account {
 fn check_account(client: &Client, expected: Option<&str>) -> Result<(), String> {
     let current = current_account(client);
     match expected {
-        Some(id) if id != current.steam_id => Err(format!(
-            "Steam 当前登录的是「{}」，和列表所属的账号不一致。请先点“刷新列表”，确认是要操作的账号",
+        Some(id) if id != current.steam_id => Err(crate::tr!(
+            "Steam 当前登录的是「{}」，和列表所属的账号不一致。请先点“刷新”，确认是要操作的账号",
+            "Steam is signed in as “{}”, which isn’t the account this list belongs to. Click “Refresh” first and make sure it’s the right account.",
             current.name
         )),
         _ => Ok(()),
@@ -159,8 +167,8 @@ fn list(client: &Client) -> Result<Event, String> {
                 AppIDs::Both { creator: app, consumer: app },
                 page,
             )
-            .map_err(|_| format!("订阅列表第 {page} 页：创建查询失败"))?;
-        let items = run_query(client, handle).map_err(|e| format!("订阅列表第 {page} 页：{e}"))?;
+            .map_err(|_| crate::tr!("订阅列表第 {page} 页：创建查询失败", "Subscription list page {page}: couldn’t create the query"))?;
+        let items = run_query(client, handle).map_err(|e| crate::tr!("订阅列表第 {page} 页：{e}", "Subscription list page {page}: {e}"))?;
         let returned = items.len();
         for g in items {
             let id = PublishedFileId(g.id);
@@ -178,8 +186,8 @@ fn list(client: &Client) -> Result<Event, String> {
     for (i, chunk) in missing.chunks(QUERY_PAGE).enumerate() {
         let handle = ugc
             .query_items(chunk.to_vec())
-            .map_err(|_| format!("补查第 {} 批：创建查询失败", i + 1))?;
-        guides.extend(run_query(client, handle).map_err(|e| format!("补查第 {} 批：{e}", i + 1))?);
+            .map_err(|_| crate::tr!("补查第 {} 批：创建查询失败", "Detail batch {}: couldn’t create the query", i + 1))?;
+        guides.extend(run_query(client, handle).map_err(|e| crate::tr!("补查第 {} 批：{e}", "Detail batch {}: {e}", i + 1))?);
         emit(&Event::Progress { stage: Stage::Details, done: guides.len(), total });
     }
 
@@ -250,15 +258,18 @@ fn batch(client: &Client, ids: &[u64], subscribe: bool) -> Event {
     for (i, &id) in ids.iter().enumerate() {
         // Steam 中途退出或断网时，每条都会等到超时；尽早停下，剩下的标为未执行
         if !client.user().logged_on() {
-            aborted = Some("Steam 已断开或退出登录".into());
+            aborted = Some(crate::tr!("Steam 已断开或退出登录", "Steam disconnected or signed out"));
         } else if consecutive_failures >= MAX_CONSECUTIVE_FAILURES {
-            aborted = Some(format!("连续 {consecutive_failures} 条失败，可能是 Steam 或网络出了问题"));
+            aborted = Some(crate::tr!(
+                "连续 {consecutive_failures} 条失败，可能是 Steam 或网络出了问题",
+                "{consecutive_failures} failures in a row; Steam or the network may be having problems"
+            ));
         }
         if let Some(reason) = &aborted {
             results.extend(ids[i..].iter().map(|&id| ItemResult {
                 id,
                 ok: false,
-                error: Some(format!("未执行：{reason}，已停止")),
+                error: Some(crate::tr!("未执行：{reason}，已停止", "Not run: {reason}; stopped")),
             }));
             emit(&Event::Progress { stage, done: total, total });
             break;
@@ -298,8 +309,8 @@ fn call_once(client: &Client, id: PublishedFileId, subscribe: bool) -> Result<()
     }
     match wait_up_to(client, &rx, ITEM_TIMEOUT) {
         Some(Ok(())) => Ok(()),
-        Some(Err(e)) => Err(format!("Steam 返回错误：{e:?}")),
-        None => Err("等待 Steam 响应超时".into()),
+        Some(Err(e)) => Err(crate::tr!("Steam 返回错误：{e:?}", "Steam returned an error: {e:?}")),
+        None => Err(crate::tr!("等待 Steam 响应超时", "Timed out waiting for Steam")),
     }
 }
 
@@ -318,7 +329,7 @@ fn run_query(client: &Client, handle: QueryHandle) -> Result<Vec<Guide>, String>
     });
     match wait(client, &rx) {
         Some(Ok(items)) => Ok(items),
-        Some(Err(e)) => Err(format!("查询出错 {e:?}")),
-        None => Err("查询超时".into()),
+        Some(Err(e)) => Err(crate::tr!("查询出错 {e:?}", "Query failed: {e:?}")),
+        None => Err(crate::tr!("查询超时", "Query timed out")),
     }
 }

@@ -1,4 +1,4 @@
-# 打包绿色版：编译 release → 收集 exe、steam_api64.dll、LICENSE、README.md → 压成 zip
+# 打包绿色版：编译 release → 收集 exe、steam_api64.dll、LICENSE、README → 压成 zip
 # 用法（在项目根目录）：npm run package
 # 产物：release-portable\dota2-guide-sweeper-<版本>-win64.zip
 
@@ -27,8 +27,8 @@ foreach ($f in $exe, $dll) {
 Write-Host "== 收集文件到 $stage"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force $stage | Out-Null
-# 说明文档直接用仓库的 README.md，只维护这一份
-Copy-Item $exe, $dll, (Join-Path $root 'LICENSE'), (Join-Path $root 'README.md') $stage
+# 说明文档直接用仓库的 README（英文 README.md、中文 README.zh-CN.md）
+Copy-Item $exe, $dll, (Join-Path $root 'LICENSE'), (Join-Path $root 'README.md'), (Join-Path $root 'README.zh-CN.md') $stage
 
 Write-Host "== 压缩为 $zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }

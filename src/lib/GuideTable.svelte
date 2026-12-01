@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { SvelteSet } from 'svelte/reactivity'
   import { rangeIds } from './filters'
-  import { heroName } from './heroes'
+  import { heroLabel } from './heroes'
+  import { lang, t } from './i18n.svelte'
   import { formatAge, formatCount, formatDate, languageLabel, roleLabel } from './format'
   import type { Guide } from './types'
 
@@ -22,15 +23,15 @@
   } = $props()
 
   type SortKey = 'patch' | 'hero' | 'role' | 'language' | 'title' | 'ownerName' | 'timeUpdated' | 'upvotes'
-  const columns: { key: SortKey; label: string; cls: string }[] = [
-    { key: 'patch', label: '版本', cls: 'col-patch' },
-    { key: 'hero', label: '英雄', cls: 'col-hero' },
-    { key: 'role', label: '位置', cls: 'col-role' },
-    { key: 'language', label: '语言', cls: 'col-lang' },
-    { key: 'title', label: '指南', cls: 'col-title' },
-    { key: 'ownerName', label: '作者', cls: 'col-author' },
-    { key: 'timeUpdated', label: '更新', cls: 'col-age' },
-    { key: 'upvotes', label: '点赞', cls: 'col-votes' },
+  const columns: { key: SortKey; cls: string }[] = [
+    { key: 'patch', cls: 'col-patch' },
+    { key: 'hero', cls: 'col-hero' },
+    { key: 'role', cls: 'col-role' },
+    { key: 'language', cls: 'col-lang' },
+    { key: 'title', cls: 'col-title' },
+    { key: 'ownerName', cls: 'col-author' },
+    { key: 'timeUpdated', cls: 'col-age' },
+    { key: 'upvotes', cls: 'col-votes' },
   ]
   const DESC_FIRST: SortKey[] = ['patch', 'timeUpdated', 'upvotes']
 
@@ -49,10 +50,10 @@
     }
   }
 
-  /** 排序用的值：英雄、位置、语言按显示出来的中文排，和看到的一致 */
+  /** 排序用的值：英雄、位置、语言按显示出来的文字排，和看到的一致 */
   function sortValue(g: Guide, key: SortKey): string | number | null {
     switch (key) {
-      case 'hero': return g.hero ? heroName(g.hero) : null
+      case 'hero': return g.hero ? heroLabel(g.hero) : null
       case 'role': return g.role ? roleLabel(g.role) : null
       case 'language': return g.language ? languageLabel(g.language) : null
       default: return g[key]
@@ -68,7 +69,7 @@
       if (va == null || vb == null) return va == null ? (vb == null ? a.id - b.id : 1) : -1
       const c = typeof va === 'number' && typeof vb === 'number'
         ? va - vb
-        : String(va).localeCompare(String(vb), 'zh-CN', { numeric: true })
+        : String(va).localeCompare(String(vb), lang() === 'en' ? 'en' : 'zh-CN', { numeric: true })
       return c * dir || a.id - b.id
     })
   })
@@ -114,7 +115,7 @@
         <th>
           <input
             type="checkbox"
-            aria-label="全选当前列表"
+            aria-label={t('table.selectAll')}
             checked={allChecked}
             indeterminate={someChecked}
             onchange={toggleAllVisible}
@@ -123,7 +124,7 @@
         {#each columns as col (col.key)}
           <th aria-sort={sortKey === col.key ? (sortDesc ? 'descending' : 'ascending') : 'none'}>
             <button type="button" class="sort" class:on={sortKey === col.key} onclick={() => toggleSort(col.key)}>
-              {col.label}
+              {t(`col.${col.key}`)}
               {#if sortKey === col.key}
                 <svg class="sort-mark" class:asc={!sortDesc} viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg>
               {/if}
@@ -137,7 +138,7 @@
         {@const isSel = selected.has(g.id)}
         <tr class:sel={isSel} onclick={(e) => onRowClick(e, g.id)} onmousedown={preventShiftTextSelect}>
           <td class="check">
-            <input type="checkbox" checked={isSel} aria-label="选择 {g.title}" />
+            <input type="checkbox" checked={isSel} aria-label={t('table.select', { t: g.title })} />
           </td>
           <td>
             {#if g.patch}
@@ -146,20 +147,20 @@
               <span class="ptag none">—</span>
             {/if}
           </td>
-          <td class="hero" title={g.hero ?? undefined}>{g.hero ? heroName(g.hero) : '—'}</td>
+          <td class="hero" title={g.hero ?? undefined}>{g.hero ? heroLabel(g.hero) : '—'}</td>
           <td class="role">{roleLabel(g.role)}</td>
           <td>{#if g.language}<span class="lang">{languageLabel(g.language)}</span>{:else}<span class="faint">—</span>{/if}</td>
           <td>
             <div class="title-cell">
               <span class="title" title={g.title}>{g.title}</span>
-              <button type="button" class="open" title="在浏览器里打开创意工坊页面" aria-label="在浏览器里打开" onclick={() => onOpen(g.id)}>
+              <button type="button" class="open" title={t('table.openTitle')} aria-label={t('table.openLabel')} onclick={() => onOpen(g.id)}>
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3H3v10h10v-3M9 2h5v5M14 2 7.5 8.5" /></svg>
               </button>
             </div>
           </td>
           <td class="author" title={g.ownerName ?? g.owner}>{g.ownerName ?? '—'}</td>
           <td class="age {ageClass(g.timeUpdated)}" title={formatDate(g.timeUpdated)}>{formatAge(g.timeUpdated, now)}</td>
-          <td class="votes num" title="赞 {g.upvotes} / 踩 {g.downvotes}">{formatCount(g.upvotes)}</td>
+          <td class="votes num" title={t('table.votes', { u: g.upvotes, d: g.downvotes })}>{formatCount(g.upvotes)}</td>
         </tr>
       {:else}
         <tr class="empty-row"><td colspan="9">{emptyText}</td></tr>

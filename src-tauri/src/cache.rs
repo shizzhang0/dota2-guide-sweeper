@@ -23,7 +23,7 @@ pub struct CacheFile {
 }
 
 fn path(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|e| format!("找不到应用数据目录：{e}"))?;
+    let dir = app.path().app_data_dir().map_err(|e| crate::tr!("找不到应用数据目录：{e}", "Couldn’t find the app data folder: {e}"))?;
     Ok(dir.join(FILE_NAME))
 }
 
@@ -32,7 +32,7 @@ pub fn load(app: &AppHandle) -> Result<Option<CacheFile>, String> {
     if !path.exists() {
         return Ok(None);
     }
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("读取缓存失败：{e}"))?;
+    let text = std::fs::read_to_string(&path).map_err(|e| crate::tr!("读取缓存失败：{e}", "Couldn’t read the cache: {e}"))?;
     match serde_json::from_str::<CacheFile>(&text) {
         Ok(mut c) => {
             // 解析规则可能更新过，读缓存时按当前规则重新计算
@@ -50,8 +50,8 @@ pub fn load(app: &AppHandle) -> Result<Option<CacheFile>, String> {
 pub fn save(app: &AppHandle, cache: &CacheFile) -> Result<(), String> {
     let path = path(app)?;
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("创建数据目录失败：{e}"))?;
+        std::fs::create_dir_all(dir).map_err(|e| crate::tr!("创建数据目录失败：{e}", "Couldn’t create the data folder: {e}"))?;
     }
     let json = serde_json::to_string(cache).unwrap();
-    std::fs::write(&path, json).map_err(|e| format!("写入缓存失败：{e}"))
+    std::fs::write(&path, json).map_err(|e| crate::tr!("写入缓存失败：{e}", "Couldn’t write the cache: {e}"))
 }

@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import Modal from './Modal.svelte'
   import { isSteamRunning, launchSteam, quitApp, steamReady } from './api'
+  import { t } from './i18n.svelte'
 
   let {
     actionLabel,
@@ -19,7 +20,7 @@
     await quitApp()
   }
 
-  const continueText = $derived(actionLabel ? `会自动继续“${actionLabel}”` : '会自动刷新列表')
+  const continueText = $derived(actionLabel ? t('steam.continueAction', { a: actionLabel }) : t('steam.continueRefresh'))
 
   const POLL_MS = 2000
   /** 等这么久还没就绪就提示一下（用户可能卡在登录窗口） */
@@ -74,48 +75,48 @@
   }
 </script>
 
-<Modal title="需要先打开 Steam" onClose={() => {}} closable={false}>
+<Modal title={t('steam.title')} onClose={() => {}} closable={false}>
   {#if phase === 'idle'}
     {#if actionLabel}
-      <p>“{actionLabel}”要通过 Steam 客户端操作，但 Steam 现在没有运行。</p>
+      <p>{t('steam.notRunningAction', { a: actionLabel })}</p>
     {:else}
-      <p>这个工具要通过 Steam 客户端读取和取消订阅，Steam 现在没有运行。</p>
+      <p>{t('steam.notRunning')}</p>
     {/if}
-    <p class="muted">点“启动 Steam”，登录好后{continueText}。你自己打开 Steam 也可以，这里会自动发现。</p>
+    <p class="muted">{t('steam.hint', { c: continueText })}</p>
   {:else}
     <div class="waiting" role="status">
       <span class="spinner" aria-hidden="true"></span>
       <div>
         {#if phase === 'starting'}
-          正在启动 Steam…
+          {t('steam.starting')}
         {:else}
-          等待 Steam 登录…
+          {t('steam.waitingLogin')}
         {/if}
-        <span class="muted">{waitedSec} 秒</span>
+        <span class="muted">{t('steam.seconds', { n: waitedSec })}</span>
       </div>
     </div>
     <p class="muted">
       {#if phase === 'login'}
-        如果弹出了 Steam 登录窗口，请在那里登录。登录好后{continueText}。
+        {t('steam.loginHint', { c: continueText })}
       {:else}
-        Steam 启动后会自动最小化到托盘。
+        {t('steam.trayHint')}
       {/if}
     </p>
     {#if waitedSec >= PATIENCE_SEC}
       <p class="warn">
-        已经等了 {Math.floor(waitedSec / 60)} 分钟。请看看 Steam 是否卡在登录窗口、是否处于离线模式，或者网络是否正常。
+        {t('steam.slow', { m: Math.floor(waitedSec / 60) })}
       </p>
     {/if}
   {/if}
   {#if launchError}<p class="error-box" role="alert">{launchError}</p>{/if}
 
   {#snippet actions()}
-    <button type="button" onclick={quit} disabled={quitting}>退出</button>
+    <button type="button" onclick={quit} disabled={quitting}>{t('steam.quit')}</button>
     {#if phase === 'idle'}
       <!-- 这里的主要操作就是启动，回车直接启动 -->
       <!-- svelte-ignore a11y_autofocus -->
       <button type="button" class="primary" onclick={launch} disabled={launching} autofocus>
-        {launching ? '正在启动…' : '启动 Steam'}
+        {launching ? t('steam.launching') : t('steam.launch')}
       </button>
     {/if}
   {/snippet}

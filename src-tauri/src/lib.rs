@@ -1,5 +1,6 @@
 pub mod cache;
 pub mod guide;
+pub mod i18n;
 pub mod protocol;
 mod steam;
 pub mod worker;
@@ -25,7 +26,7 @@ struct BusyGuard<'a>(&'a AtomicBool);
 impl<'a> BusyGuard<'a> {
     fn acquire(busy: &'a WorkerBusy) -> Result<Self, String> {
         if busy.0.swap(true, Ordering::SeqCst) {
-            return Err("已有 Steam 操作在进行中".into());
+            return Err(tr!("已有 Steam 操作在进行中", "Another Steam operation is already running"));
         }
         Ok(BusyGuard(&busy.0))
     }
@@ -57,6 +58,10 @@ struct BatchOutcome {
     aborted: Option<String>,
 }
 
+fn unexpected() -> String {
+    tr!("Steam 子进程返回了意外的结果", "The Steam worker returned an unexpected result")
+}
+
 fn now_secs() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs()
 }
@@ -73,13 +78,13 @@ async fn run_worker(app: &AppHandle, request: Request) -> Result<Event, String> 
         })
     })
     .await
-    .map_err(|e| format!("后台任务失败：{e}"))?
+    .map_err(|e| tr!("后台任务失败：{e}", "Background task failed: {e}"))?
 }
 
 /// 拉取最新列表并写入缓存
 async fn fetch_and_cache(app: &AppHandle) -> Result<CacheFile, String> {
     let Event::Guides { guides, account } = run_worker(app, Request::List).await? else {
-        return Err("Steam 子进程返回了意外的结果".into());
+        return Err(unexpected());
     };
     let cache = CacheFile { fetched_at: now_secs(), account: Some(account), guides };
     cache::save(app, &cache)?;
@@ -90,7 +95,7 @@ async fn fetch_and_cache(app: &AppHandle) -> Result<CacheFile, String> {
 async fn run_batch(app: &AppHandle, request: Request) -> Result<(Vec<ItemResult>, Option<String>), String> {
     match run_worker(app, request).await? {
         Event::Batch { results, aborted } => Ok((results, aborted)),
-        _ => Err("Steam 子进程返回了意外的结果".into()),
+        _ => Err(unexpected()),
     }
 }
 
@@ -115,14 +120,14 @@ async fn unsubscribe(
     let _guard = BusyGuard::acquire(&busy)?;
 
     let requested: Vec<u64> = dedup(ids);
-    let old = cache::load(&app)?.ok_or("还没有订阅列表，请先刷新")?;
+    let old = cache::load(&app)?.ok_or_else(|| tr!("还没有订阅列表，请先刷新", "There’s no subscription list yet. Refresh first."))?;
     let by_id: HashMap<u64, &guide::Guide> = old.guides.iter().map(|g| (g.id, g)).collect();
     let targets: Vec<guide::Guide> = requested
         .iter()
         .filter_map(|id| by_id.get(id).map(|g| (*g).clone()))
         .collect();
     if targets.is_empty() {
-        return Err("选中的指南都已不在订阅列表中，请先刷新".into());
+        return Err(tr!("选中的指南都已不在订阅列表中，请先刷新", "None of the selected guides are subscribed anymore. Refresh first."));
     }
 
     let ids: Vec<u64> = targets.iter().map(|g| g.id).collect();
@@ -134,7 +139,7 @@ async fn unsubscribe(
             let still: HashSet<u64> = c.guides.iter().map(|g| g.id).collect();
             for r in results.iter_mut().filter(|r| r.ok && still.contains(&r.id)) {
                 r.ok = false;
-                r.error = Some("Steam 报告成功，但刷新后仍在订阅列表里".into());
+                r.error = Some(tr!("Steam 报告成功，但刷新后仍在订阅列表里", "Steam reported success, but it’s still subscribed after refreshing"));
             }
             (c, None)
         }
@@ -163,7 +168,7 @@ async fn resubscribe(
     let _guard = BusyGuard::acquire(&busy)?;
     let ids = dedup(ids);
     if ids.is_empty() {
-        return Err("没有选择要重新订阅的指南".into());
+        return Err(tr!("没有选择要重新订阅的指南", "No guides selected to resubscribe"));
     }
     let (mut results, aborted) = run_batch(&app, Request::Subscribe { ids, account }).await?;
 
@@ -172,7 +177,7 @@ async fn resubscribe(
             let present: HashSet<u64> = c.guides.iter().map(|g| g.id).collect();
             for r in results.iter_mut().filter(|r| r.ok && !present.contains(&r.id)) {
                 r.ok = false;
-                r.error = Some("Steam 报告成功，但刷新后不在订阅列表里".into());
+                r.error = Some(tr!("Steam 报告成功，但刷新后不在订阅列表里", "Steam reported success, but it isn’t subscribed after refreshing"));
             }
             (c, None)
         }
@@ -219,8 +224,14 @@ async fn steam_ready(app: AppHandle, busy: State<'_, WorkerBusy>) -> Result<Acco
     let _guard = BusyGuard::acquire(&busy)?;
     match run_worker(&app, Request::Ping).await? {
         Event::Ready { account } => Ok(account),
-        _ => Err("Steam 子进程返回了意外的结果".into()),
+        _ => Err(unexpected()),
     }
+}
+
+/// 界面切换语言时调用，之后的提示文字（包括 Steam 子进程的）用这种语言
+#[tauri::command]
+fn set_language(lang: String) {
+    i18n::set(&lang);
 }
 
 /// 退出程序（Steam 没开时的对话框里只有“启动 Steam”和“退出”）
@@ -262,6 +273,7 @@ pub fn run() {
             is_steam_running,
             launch_steam,
             steam_ready,
+            set_language,
             quit_app
         ])
         .run(tauri::generate_context!())

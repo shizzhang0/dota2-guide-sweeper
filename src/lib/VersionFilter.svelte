@@ -1,5 +1,6 @@
 <script lang="ts">
   import { NO_VERSION, patchMajors } from './filters'
+  import { t } from './i18n.svelte'
   import type { Guide } from './types'
 
   let {
@@ -35,11 +36,11 @@
     const parts: string[] = []
     if (picked.length) {
       const fromOldest = picked.every((v, i) => majors[majors.length - picked.length + i].value === v)
-      if (fromOldest && picked.length > 1) parts.push(`${picked[0]} 及更早`)
-      else if (picked.length <= 3) parts.push([...picked].reverse().join('、'))
-      else parts.push(`${picked.length} 个版本`)
+      if (fromOldest && picked.length > 1) parts.push(t('filter.orEarlier', { v: picked[0] }))
+      else if (picked.length <= 3) parts.push([...picked].reverse().join(t('filter.listSep')))
+      else parts.push(t('filter.nVersions', { n: picked.length }))
     }
-    if (versions.has(NO_VERSION)) parts.push('无版本')
+    if (versions.has(NO_VERSION)) parts.push(t('filter.unknown'))
     return parts.join(' + ')
   })
 
@@ -76,28 +77,28 @@
       {#if summary}
         <span class="sum">{summary}</span>
       {:else}
-        <span class="sum">选几个版本</span>
+        <span class="sum">{t('filter.pick')}</span>
       {/if}
       <svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" /></svg>
     </button>
     {#if open}
-      <div class="menu" role="group" aria-label="要清理的版本">
+      <div class="menu" role="group" aria-label={t('filter.menuLabel')}>
         {#each options as o (o.value)}
           {#if o.value === NO_VERSION && majors.length}<div class="sep" aria-hidden="true"></div>{/if}
           <label class="opt">
             <input type="checkbox" checked={versions.has(o.value)} onchange={() => toggle(o.value)} />
             {#if o.value === NO_VERSION}
-              <span class="v none">无版本</span>
+              <span class="v none">{t('filter.unknown')}</span>
             {:else}
               <span class="v num">{o.value}</span>
-              {#if o.value === newest}<span class="tag">最新</span>{/if}
+              {#if o.value === newest}<span class="tag">{t('filter.newest')}</span>{/if}
             {/if}
             <span class="c num">{o.count}</span>
           </label>
         {/each}
         {#if !isDefault}
           <div class="foot">
-            <button type="button" class="link" onclick={() => onChange(null)}>恢复默认</button>
+            <button type="button" class="link" onclick={() => onChange(null)}>{t('filter.reset')}</button>
           </div>
         {/if}
       </div>

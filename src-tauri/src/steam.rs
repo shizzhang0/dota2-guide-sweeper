@@ -42,10 +42,10 @@ fn steam_exe() -> Option<PathBuf> {
 /// 启动 Steam。`-silent` 让它直接进托盘、不弹主窗口；需要登录时 Steam 仍会弹出登录窗口。
 /// Steam 是独立进程，工具退出后它照常运行。
 pub fn launch() -> Result<(), String> {
-    let exe = steam_exe().ok_or("没有找到 Steam，请确认已经安装了 Steam 客户端")?;
+    let exe = steam_exe().ok_or_else(|| crate::tr!("没有找到 Steam，请确认已经安装了 Steam 客户端", "Couldn’t find Steam. Make sure the Steam client is installed."))?;
     Command::new(&exe)
         .arg("-silent")
         .spawn()
         .map(|_| ())
-        .map_err(|e| format!("启动 Steam 失败（{}）：{e}", exe.display()))
+        .map_err(|e| crate::tr!("启动 Steam 失败（{}）：{e}", "Couldn’t start Steam ({}): {e}", exe.display()))
 }
