@@ -31,18 +31,17 @@
   ])
 
   /** 按钮上的摘要：选了从最旧开始连着的几个版本就写“x 及更早”，否则列出来，太多就写个数 */
-  const summary = $derived.by(() => {
-    const picked = majors.filter((m) => versions.has(m.value)).map((m) => m.value)
-    const parts: string[] = []
-    if (picked.length) {
-      const fromOldest = picked.every((v, i) => majors[majors.length - picked.length + i].value === v)
-      if (fromOldest && picked.length > 1) parts.push(t('filter.orEarlier', { v: picked[0] }))
-      else if (picked.length <= 3) parts.push([...picked].reverse().join(t('filter.listSep')))
-      else parts.push(t('filter.nVersions', { n: picked.length }))
-    }
-    if (versions.has(NO_VERSION)) parts.push(t('filter.unknown'))
-    return parts.join(' + ')
+  const picked = $derived.by(() => {
+    const vs = majors.filter((m) => versions.has(m.value)).map((m) => m.value)
+    if (!vs.length) return ''
+    const fromOldest = vs.every((v, i) => majors[majors.length - vs.length + i].value === v)
+    if (fromOldest && vs.length > 1) return t('filter.orEarlier', { v: vs[0] })
+    if (vs.length <= 3) return [...vs].reverse().join(t('filter.listSep'))
+    return t('filter.nVersions', { n: vs.length })
   })
+  const withUnknown = $derived(versions.has(NO_VERSION))
+  /** 只选了“无版本”时它就是主文字；和版本一起选时降成后面的小标签 */
+  const summary = $derived(picked || (withUnknown ? t('filter.unknown') : ''))
 
   function toggle(value: string) {
     const next = new Set(versions)
@@ -76,6 +75,7 @@
     >
       {#if summary}
         <span class="sum">{summary}</span>
+        {#if picked && withUnknown}<span class="extra">{t('filter.unknown')}</span>{/if}
       {:else}
         <span class="sum">{t('filter.pick')}</span>
       {/if}
@@ -124,6 +124,16 @@
     white-space: nowrap;
   }
   .trigger.empty .sum { color: var(--muted); font-weight: 500; }
+  /* 附带选中的“无版本”：和菜单里一样灰、小一号，不和版本号抢 */
+  .extra {
+    padding: 1px 6px;
+    border-radius: 2px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    background: var(--hover);
+    border: 1px solid var(--line);
+  }
   .trigger svg {
     width: 10px;
     height: 6px;
