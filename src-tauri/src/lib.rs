@@ -1,4 +1,3 @@
-pub mod backup;
 pub mod cache;
 pub mod guide;
 pub mod protocol;
@@ -13,7 +12,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use backup::{BackupFile, BackupInfo};
 use cache::CacheFile;
 use protocol::{Account, Event, ItemResult, Request, Stage};
 
@@ -51,8 +49,6 @@ struct ProgressPayload {
 #[serde(rename_all = "camelCase")]
 struct BatchOutcome {
     results: Vec<ItemResult>,
-    /// 取消订阅前写的备份；重新订阅时为空
-    backup: Option<BackupInfo>,
     /// 操作后的最新列表
     cache: CacheFile,
     /// 操作后重新拉列表失败时的原因（这时 cache 是根据结果推算的）
@@ -109,7 +105,7 @@ async fn refresh_list(app: AppHandle, busy: State<'_, WorkerBusy>) -> Result<Cac
     fetch_and_cache(&app).await
 }
 
-/// 批量取消订阅：写备份 → 逐条取消 → 重新拉列表核对。
+/// 批量取消订阅：逐条取消 → 重新拉列表核对。
 #[tauri::command]
 async fn unsubscribe(
     app: AppHandle,
@@ -129,8 +125,6 @@ async fn unsubscribe(
         return Err("选中的指南都已不在订阅列表中，请先刷新".into());
     }
 
-    // 先备份，备份失败就不动订阅
-    let backup = backup::create(&app, now_secs(), old.account.clone(), targets.clone())?;
     let ids: Vec<u64> = targets.iter().map(|g| g.id).collect();
     let account = old.account.as_ref().map(|a| a.steam_id.clone());
     let (mut results, aborted) = run_batch(&app, Request::Unsubscribe { ids, account }).await?;
@@ -154,11 +148,11 @@ async fn unsubscribe(
         }
     };
 
-    Ok(BatchOutcome { results, backup: Some(backup), cache, refresh_error, aborted })
+    Ok(BatchOutcome { results, cache, refresh_error, aborted })
 }
 
 /// 重新订阅（撤销）：逐条订阅 → 重新拉列表核对。
-/// `account` 是备份所属账号的 SteamID64，和当前登录的不一致时拒绝执行。
+/// `account` 是刚才取消订阅时列表所属账号的 SteamID64，和当前登录的不一致时拒绝执行。
 #[tauri::command]
 async fn resubscribe(
     app: AppHandle,
@@ -189,22 +183,12 @@ async fn resubscribe(
         }
     };
 
-    Ok(BatchOutcome { results, backup: None, cache, refresh_error, aborted })
+    Ok(BatchOutcome { results, cache, refresh_error, aborted })
 }
 
 fn dedup(ids: Vec<u64>) -> Vec<u64> {
     let mut seen = HashSet::new();
     ids.into_iter().filter(|id| seen.insert(*id)).collect()
-}
-
-#[tauri::command]
-fn list_backups(app: AppHandle) -> Result<Vec<BackupInfo>, String> {
-    backup::list(&app)
-}
-
-#[tauri::command]
-fn load_backup(app: AppHandle, name: String) -> Result<BackupFile, String> {
-    backup::load(&app, &name)
 }
 
 /// Dota 2 是否正在运行（运行中取消订阅，游戏里的指南列表可能要重启游戏才更新）
@@ -274,8 +258,6 @@ pub fn run() {
             refresh_list,
             unsubscribe,
             resubscribe,
-            list_backups,
-            load_backup,
             is_dota_running,
             is_steam_running,
             launch_steam,

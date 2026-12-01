@@ -52,27 +52,9 @@ export interface ItemResult {
   error: string | null
 }
 
-/** 与 src-tauri/src/backup.rs 的 BackupInfo 对应 */
-export interface BackupInfo {
-  name: string
-  /** Unix 秒 */
-  createdAt: number
-  count: number
-  account: Account | null
-}
-
-export interface BackupFile {
-  version: number
-  createdAt: number
-  account: Account | null
-  guides: Guide[]
-}
-
 /** 与 src-tauri/src/lib.rs 的 BatchOutcome 对应 */
 export interface BatchOutcome {
   results: ItemResult[]
-  /** 取消订阅前写的备份；重新订阅时为 null */
-  backup: BackupInfo | null
   cache: CacheFile
   refreshError: string | null
   /** 中途停止的原因（Steam 断开、连续失败） */
