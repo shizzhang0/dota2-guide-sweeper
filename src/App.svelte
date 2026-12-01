@@ -253,12 +253,17 @@
           <span class="sep-dot">·</span>
         {/if}
         <span>{formatAgo(cache.fetchedAt, now)}刷新</span>
+        <!-- 打开时和每次操作后都会自动刷新，手动刷新很少用到，所以只是跟在刷新时间后面的小按钮 -->
+        {#if busy === 'refresh'}
+          <span class="refreshing">正在刷新…</span>
+        {:else}
+          <button type="button" class="refresh" onclick={refresh} disabled={busy !== null} title="重新从 Steam 读取订阅列表">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" /></svg>
+            刷新
+          </button>
+        {/if}
       </div>
     {/if}
-    <div class="grow"></div>
-    <button class="primary" type="button" onclick={refresh} disabled={busy !== null}>
-      {busy === 'refresh' ? '正在刷新…' : '刷新列表'}
-    </button>
   </header>
 
   {#if busy}
@@ -424,6 +429,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    min-height: 52px; /* 右边没有按钮了，固定高度免得刷新时跳动 */
     padding: 11px 20px;
     border-bottom: 1px solid var(--line);
     background: var(--surface);
@@ -446,6 +452,20 @@
   .acct strong { color: var(--ink); font-weight: 600; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--fresh); }
   .sep-dot { color: var(--faint); }
+  button.refresh {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 4px;
+    padding: 2px 8px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--gold);
+    font-size: 13px;
+  }
+  button.refresh:hover:not(:disabled) { border-color: var(--line); background: var(--hover); }
+  button.refresh svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+  .refreshing { margin-left: 4px; padding: 2px 8px; font-size: 13px; color: var(--muted); }
   .grow { flex: 1; }
 
   .progress {
