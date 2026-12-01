@@ -155,12 +155,32 @@
     for (const id of [...selected]) if (!present.has(id)) selected.delete(id)
   }
 
-  async function runSteam<T>(kind: NonNullable<typeof busy>, task: () => Promise<T>): Promise<T | undefined> {
+  /**
+   * 进度弹框是否已经显示。刷新常常不到一秒，为了不让弹框一闪而过，开始半秒后还没做完才弹；
+   * 从确认框接着做的取消订阅 / 撤销则立刻显示，同一个框接着切换，不会关了再开。
+   */
+  let progressShown = $state(false)
+  $effect(() => {
+    if (!busy) {
+      progressShown = false
+      return
+    }
+    if (progressShown) return
+    const t = setTimeout(() => (progressShown = true), 500)
+    return () => clearTimeout(t)
+  })
+
+  /**
+   * 执行一个要连 Steam 的操作。task 里自己处理结果（比如设置 report），
+   * 这样结果和“做完了”在同一次界面更新里出现，弹框直接切换、不闪。
+   */
+  async function runSteam(kind: NonNullable<typeof busy>, task: () => Promise<void>, immediate = false) {
     busy = kind
     error = null
     progress = null
+    if (immediate) progressShown = true
     try {
-      return await task()
+      await task()
     } catch (e) {
       error = String(e)
     } finally {
@@ -173,8 +193,7 @@
 
   async function refresh() {
     await ensureSteam('刷新列表')
-    const c = await runSteam('refresh', () => refreshList(onProgress))
-    if (c) applyCache(c)
+    await runSteam('refresh', async () => applyCache(await refreshList(onProgress)))
   }
 
   async function askUnsubscribe() {
@@ -190,19 +209,29 @@
     const targets = confirm.guides
     confirm = null
     const account = cache?.account?.steamId ?? null
-    const outcome = await runSteam('unsubscribe', () => unsubscribe(targets.map((g) => g.id), onProgress))
-    if (!outcome) return
-    applyCache(outcome.cache)
-    report = { kind: 'unsubscribe', outcome, guides: new Map(targets.map((g) => [g.id, g])), account }
+    await runSteam(
+      'unsubscribe',
+      async () => {
+        const outcome = await unsubscribe(targets.map((g) => g.id), onProgress)
+        applyCache(outcome.cache)
+        report = { kind: 'unsubscribe', outcome, guides: new Map(targets.map((g) => [g.id, g])), account }
+      },
+      true,
+    )
   }
 
   async function doResubscribe(targets: Guide[], account: string | null) {
-    report = null
     await ensureSteam(`重新订阅 ${targets.length} 条`)
-    const outcome = await runSteam('subscribe', () => resubscribe(targets.map((g) => g.id), account, onProgress))
-    if (!outcome) return
-    applyCache(outcome.cache)
-    report = { kind: 'subscribe', outcome, guides: new Map(targets.map((g) => [g.id, g])), account }
+    report = null // 和下面开始执行在同一次更新里：结果框直接变成进度
+    await runSteam(
+      'subscribe',
+      async () => {
+        const outcome = await resubscribe(targets.map((g) => g.id), account, onProgress)
+        applyCache(outcome.cache)
+        report = { kind: 'subscribe', outcome, guides: new Map(targets.map((g) => [g.id, g])), account }
+      },
+      true,
+    )
   }
 
   /** 撤销刚才那次取消：把成功取消的重新订阅回来 */
@@ -237,6 +266,33 @@
 
   const okCount = $derived(report ? report.outcome.results.filter((r) => r.ok).length : 0)
   const failed = $derived(report ? report.outcome.results.filter((r) => !r.ok) : [])
+
+  /**
+   * 确认、进度、结果、报错共用一个弹框：取消订阅时从确认到进度到结果都在同一个框里切换。
+   * “需要先打开 Steam”是另一个框（SteamDialog）。
+   */
+  const dialog = $derived<'confirm' | 'progress' | 'report' | 'error' | null>(
+    confirm ? 'confirm' : busy && progressShown ? 'progress' : report ? 'report' : error ? 'error' : null,
+  )
+  const dialogTitle = $derived.by(() => {
+    switch (dialog) {
+      case 'confirm': return `取消订阅 ${confirm?.guides.length} 条指南？`
+      case 'progress': return busy === 'refresh' ? '正在刷新列表' : busy === 'unsubscribe' ? '正在取消订阅' : '正在重新订阅'
+      case 'report': return report?.kind === 'unsubscribe' ? '取消订阅完成' : '重新订阅完成'
+      case 'error': return '操作失败'
+      default: return ''
+    }
+  })
+  function closeDialog() {
+    if (dialog === 'confirm') confirm = null
+    else if (dialog === 'report') report = null
+    else if (dialog === 'error') error = null
+  }
+
+  /** 弹框一直开着、只换内容时，浏览器不会自动聚焦新出现的按钮，用这个手动聚焦 */
+  function focusOnMount(node: HTMLElement) {
+    node.focus()
+  }
 </script>
 
 <main>
@@ -256,23 +312,6 @@
       </div>
     {/if}
   </header>
-
-  {#if busy}
-    <div class="progress" role="status">
-      <div class="progress-text">
-        <span>{progressText}</span>
-        <span class="muted">完成前请勿启动 Dota 2</span>
-      </div>
-      <div class="bar" class:indeterminate={!progress}><div class="bar-fill" style:width="{percent}%"></div></div>
-    </div>
-  {/if}
-
-  {#if error}
-    <div class="error-band" role="alert">
-      <span>{error}</span>
-      <button type="button" class="link" onclick={() => (error = null)}>关闭</button>
-    </div>
-  {/if}
 
   {#if cache && guides.length > 0}
     <div class="body" inert={busy !== null}>
@@ -344,65 +383,72 @@
   {/if}
 </main>
 
-{#if confirm}
-  {@const c = confirm}
-  <Modal title="取消订阅 {c.guides.length} 条指南？" onClose={() => (confirm = null)}>
-    <ul class="preview">
-      {#each c.guides.slice(0, 8) as g (g.id)}
-        <li title={g.title}>{g.title}</li>
-      {/each}
-      {#if c.guides.length > 8}<li class="muted">…等共 {c.guides.length} 条</li>{/if}
-    </ul>
-    <p>做完后，在结果里可以“撤销本次”；关掉结果就不能撤销了。</p>
-    <p class="muted">
-      预计需要{formatDuration(c.guides.length * 0.35 + 6)}。期间工具会连着 Steam，这时无法启动 Dota 2。
-    </p>
-    {#if c.dotaRunning}
-      <p class="warn">Dota 2 正在运行：取消后，游戏里的指南列表可能要重启游戏才会更新。</p>
-    {/if}
-    {#snippet actions()}
-      <button type="button" onclick={() => (confirm = null)}>先不了</button>
-      <button type="button" class="danger" onclick={doUnsubscribe}>取消订阅 {c.guides.length} 条</button>
-    {/snippet}
-  </Modal>
-{/if}
-
-{#if report}
-  {@const r = report}
-  <Modal
-    title={r.kind === 'unsubscribe' ? '取消订阅完成' : '重新订阅完成'}
-    onClose={() => (report = null)}
-  >
-    <div class="result">
-      <div><strong class="num ok">{okCount}</strong><span>{r.kind === 'unsubscribe' ? '已取消' : '已重新订阅'}</span></div>
-      {#if failed.length > 0}
-        <div><strong class="num fail">{failed.length}</strong><span>失败</span></div>
-      {/if}
-    </div>
-    {#if r.outcome.aborted}
-      <p class="warn">中途停止了：{r.outcome.aborted}。没做完的条目没有改动，确认 Steam 正常后可以重新选中再试。</p>
-    {/if}
-    {#if failed.length > 0}
-      <ul class="failures">
-        {#each failed as f (f.id)}
-          <li>
-            <span class="title" title={r.guides.get(f.id)?.title}>{r.guides.get(f.id)?.title ?? f.id}</span>
-            <span class="reason">{f.error ?? '未知错误'}</span>
-          </li>
+{#if dialog}
+  <Modal title={dialogTitle} onClose={closeDialog} closable={dialog !== 'progress'}>
+    {#if dialog === 'confirm' && confirm}
+      {@const c = confirm}
+      <ul class="preview">
+        {#each c.guides.slice(0, 8) as g (g.id)}
+          <li title={g.title}>{g.title}</li>
         {/each}
+        {#if c.guides.length > 8}<li class="muted">…等共 {c.guides.length} 条</li>{/if}
       </ul>
-      <p class="muted">失败的仍在订阅里，可以稍后重新选中再试。</p>
-    {/if}
-    {#if r.outcome.refreshError}
-      <p class="warn">操作后刷新列表失败（{r.outcome.refreshError}），列表是根据结果推算的，建议稍后手动刷新。</p>
-    {/if}
-    {#snippet actions()}
-      {#if r.kind === 'unsubscribe' && okCount > 0}
-        <button type="button" onclick={undoReport}>撤销本次（重新订阅 {okCount} 条）</button>
+      <p>做完后，在结果里可以“撤销本次”；关掉结果就不能撤销了。</p>
+      <p class="muted">
+        预计需要{formatDuration(c.guides.length * 0.35 + 6)}。期间工具会连着 Steam，这时无法启动 Dota 2。
+      </p>
+      {#if c.dotaRunning}
+        <p class="warn">Dota 2 正在运行：取消后，游戏里的指南列表可能要重启游戏才会更新。</p>
       {/if}
-      <!-- 默认焦点给“好的”，免得回车误触撤销 -->
-      <!-- svelte-ignore a11y_autofocus -->
-      <button type="button" class="primary" onclick={() => (report = null)} autofocus>好的</button>
+    {:else if dialog === 'progress'}
+      <div class="progress" role="status">
+        <p>{progressText}</p>
+        <div class="bar" class:indeterminate={!progress}><div class="bar-fill" style:width="{percent}%"></div></div>
+        <p class="muted">完成前请勿启动 Dota 2。</p>
+      </div>
+    {:else if dialog === 'report' && report}
+      {@const r = report}
+      <div class="result">
+        <div><strong class="num ok">{okCount}</strong><span>{r.kind === 'unsubscribe' ? '已取消' : '已重新订阅'}</span></div>
+        {#if failed.length > 0}
+          <div><strong class="num fail">{failed.length}</strong><span>失败</span></div>
+        {/if}
+      </div>
+      {#if r.outcome.aborted}
+        <p class="warn">中途停止了：{r.outcome.aborted}。没做完的条目没有改动，确认 Steam 正常后可以重新选中再试。</p>
+      {/if}
+      {#if failed.length > 0}
+        <ul class="failures">
+          {#each failed as f (f.id)}
+            <li>
+              <span class="title" title={r.guides.get(f.id)?.title}>{r.guides.get(f.id)?.title ?? f.id}</span>
+              <span class="reason">{f.error ?? '未知错误'}</span>
+            </li>
+          {/each}
+        </ul>
+        <p class="muted">失败的仍在订阅里，可以稍后重新选中再试。</p>
+      {/if}
+      {#if r.outcome.refreshError}
+        <p class="warn">操作后刷新列表失败（{r.outcome.refreshError}），列表是根据结果推算的，建议稍后手动刷新。</p>
+      {/if}
+    {:else if dialog === 'error'}
+      <p class="error-text" role="alert">{error}</p>
+    {/if}
+
+    {#snippet actions()}
+      {#if dialog === 'confirm' && confirm}
+        <!-- 默认焦点给“先不了”，免得回车直接取消订阅 -->
+        <button type="button" onclick={() => (confirm = null)} use:focusOnMount>先不了</button>
+        <button type="button" class="danger" onclick={doUnsubscribe}>取消订阅 {confirm.guides.length} 条</button>
+      {:else if dialog === 'report' && report}
+        {#if report.kind === 'unsubscribe' && okCount > 0}
+          <button type="button" onclick={undoReport}>撤销本次（重新订阅 {okCount} 条）</button>
+        {/if}
+        <!-- 默认焦点给“好的”，免得回车误触撤销 -->
+        <button type="button" class="primary" onclick={() => (report = null)} use:focusOnMount>好的</button>
+      {:else if dialog === 'error'}
+        <button type="button" class="primary" onclick={() => (error = null)} use:focusOnMount>好的</button>
+      {/if}
     {/snippet}
   </Modal>
 {/if}
@@ -458,16 +504,13 @@
   button.refresh svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; }
   .grow { flex: 1; }
 
-  .progress {
-    padding: 10px 20px 12px;
-    border-bottom: 1px solid var(--line);
-    background: var(--raised);
-  }
-  .progress-text { display: flex; justify-content: space-between; gap: 16px; }
+  /* 进度弹框里的内容 */
+  .progress { min-width: 380px; padding: 4px 0 2px; }
+  .progress .muted { margin: 10px 0 0; }
   .bar {
     position: relative;
-    margin-top: 8px;
-    height: 3px;
+    margin-top: 10px;
+    height: 4px;
     background: var(--line);
     overflow: hidden;
   }
@@ -483,15 +526,7 @@
     .bar.indeterminate .bar-fill { animation: none; left: 35%; }
   }
 
-  .error-band {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 9px 20px;
-    background: var(--danger-bg);
-    color: var(--danger-text);
-  }
-  .error-band :global(button.link) { color: inherit; }
+  .error-text { color: var(--danger-text); white-space: pre-wrap; word-break: break-word; }
 
   .body {
     flex: 1;
@@ -499,7 +534,6 @@
     display: flex;
     flex-direction: column;
   }
-  .body[inert] { opacity: 0.55; }
   .list {
     flex: 1;
     min-height: 0;
