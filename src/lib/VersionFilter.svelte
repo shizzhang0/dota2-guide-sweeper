@@ -103,7 +103,7 @@
           <label class="opt">
             <input type="checkbox" checked={versions.has(o.value)} onchange={() => toggle(o.value)} />
             {#if o.value === NO_VERSION}
-              <span class="v" title="标题里没有版本号、没法按版本判断的指南">无版本</span>
+              <span class="v none" title="标题里没有版本号、没法按版本判断的指南">无版本</span>
             {:else}
               <span class="v num">{o.value}</span>
               {#if o.value === newest}<span class="tag">最新</span>{/if}
@@ -160,8 +160,7 @@
     z-index: 20;
     top: calc(100% + 4px);
     left: 0;
-    min-width: 100%;
-    width: max-content;
+    width: 200px;
     max-height: 60vh;
     overflow-y: auto;
     padding: 4px;
@@ -174,13 +173,14 @@
     display: flex;
     align-items: center;
     gap: 9px;
-    min-width: 170px;
     padding: 6px 10px;
     border-radius: 2px;
     cursor: pointer;
   }
   .opt:hover { background: var(--hover); }
   .v { font-weight: 600; }
+  /* 不是版本号：和版本号区分开，用普通字重、灰一点 */
+  .v.none { color: var(--muted); font-size: 13px; font-weight: 500; }
   .tag {
     padding: 0 5px;
     border-radius: 2px;
@@ -189,7 +189,7 @@
     background: color-mix(in srgb, var(--fresh) 15%, transparent);
   }
   .c { margin-left: auto; padding-left: 16px; color: var(--muted); font-size: 13px; }
-  .sep { height: 1px; margin: 4px 6px; background: var(--line); }
+  .sep { height: 1px; margin: 3px 10px; background: var(--line-soft); }
   .foot {
     display: flex;
     justify-content: flex-end;
