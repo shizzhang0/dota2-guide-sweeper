@@ -13,10 +13,10 @@
     "windows": [
       {
         "title": "dota2 guide sweeper",
-        "width": 1360,
-        "height": 840,
-        "minWidth": 1100,
-        "minHeight": 600,
+        "width": 1120,
+        "height": 720,
+        "minWidth": 1000,
+        "minHeight": 560,
         "resizable": true,
         "fullscreen": false,
         "theme": "Dark",

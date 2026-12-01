@@ -1,30 +1,34 @@
 <script lang="ts">
-  import { defaultCutoff, patchMajors } from './filters'
+  import { defaultVersions, NO_VERSION, patchMajors } from './filters'
   import type { Guide } from './types'
 
   let {
     guides,
-    cutoff,
-    includeUnknown,
+    versions,
     isDefault,
     onChange,
   }: {
     guides: Guide[]
-    cutoff: string | null
-    includeUnknown: boolean
+    /** 选中的版本，NO_VERSION 表示标题里没有版本号的 */
+    versions: ReadonlySet<string>
     /** 当前是不是默认的范围（用户还没改过） */
     isDefault: boolean
-    onChange: (cutoff: string | null, includeUnknown: boolean) => void
+    /** versions 为 null 表示恢复默认 */
+    onChange: (versions: string[] | null) => void
   } = $props()
 
-  /** 从新到旧，下拉框里最上面是最新版本 */
+  let open = $state(false)
+  let root: HTMLDivElement
+
+  /** 从新到旧，最上面是最新版本 */
   const majors = $derived(patchMajors(guides))
   const newest = $derived(majors[0]?.value ?? null)
-  const oldest = $derived(majors.at(-1)?.value ?? null)
   const unknownCount = $derived(guides.filter((g) => !g.patch).length)
-  /** 每个选项清理的条数：这个版本和更早版本加起来 */
-  const totals = $derived(majors.map((_, i) => majors.slice(i).reduce((n, m) => n + m.count, 0)))
-  const def = $derived(defaultCutoff(guides))
+  const options = $derived([
+    ...majors,
+    ...(unknownCount > 0 ? [{ value: NO_VERSION, count: unknownCount }] : []),
+  ])
+  const def = $derived(defaultVersions(guides))
 
   /** 最新版本已经出到哪个小版本了，比如 "7.42a" */
   const newestPatch = $derived.by(() => {
@@ -37,32 +41,84 @@
     return top ? `${newest}${top}` : newest
   })
   const previous = $derived(majors[1]?.value ?? null)
+
+  const total = $derived(options.filter((o) => versions.has(o.value)).reduce((n, o) => n + o.count, 0))
+
+  /** 按钮上的摘要：选了从最旧开始连着的几个版本就写“x 及更早”，否则列出来，太多就写个数 */
+  const summary = $derived.by(() => {
+    const picked = majors.filter((m) => versions.has(m.value)).map((m) => m.value)
+    const parts: string[] = []
+    if (picked.length) {
+      const fromOldest = picked.every((v, i) => majors[majors.length - picked.length + i].value === v)
+      if (fromOldest && picked.length > 1) parts.push(`${picked[0]} 及更早`)
+      else if (picked.length <= 3) parts.push([...picked].reverse().join('、'))
+      else parts.push(`${picked.length} 个版本`)
+    }
+    if (versions.has(NO_VERSION)) parts.push('无版本')
+    return parts.join(' + ')
+  })
+
+  function toggle(value: string) {
+    const next = new Set(versions)
+    if (next.has(value)) next.delete(value)
+    else next.add(value)
+    onChange(options.map((o) => o.value).filter((v) => next.has(v)))
+  }
+
+  function onWindowPointer(e: PointerEvent) {
+    if (open && !root.contains(e.target as Node)) open = false
+  }
+  function onKey(e: KeyboardEvent) {
+    if (open && e.key === 'Escape') {
+      open = false
+      root.querySelector<HTMLButtonElement>('.trigger')?.focus()
+    }
+  }
 </script>
 
-<div class="vfilter">
-  {#if majors.length}
-    <label class="field">
-      <span class="lbl">清理</span>
-      <select
-        value={cutoff ?? ''}
-        onchange={(e) => onChange(e.currentTarget.value || null, includeUnknown)}
-        title="这个版本和更早版本的指南会列到下面"
-      >
-        {#each majors as m, i (m.value)}
-          <option value={m.value}>
-            {m.value === newest && majors.length > 1 ? '全部版本' : m.value === oldest ? m.value : `${m.value} 及更早`} · {totals[i]} 条
-          </option>
+<svelte:window onpointerdown={onWindowPointer} onkeydown={onKey} />
+
+<div class="vfilter" bind:this={root}>
+  <span class="lbl">清理</span>
+  <div class="dropdown">
+    <button
+      type="button"
+      class="trigger"
+      class:empty={!summary}
+      aria-haspopup="true"
+      aria-expanded={open}
+      onclick={() => (open = !open)}
+    >
+      {#if summary}
+        <span class="sum">{summary}</span><span class="n num">· {total} 条</span>
+      {:else}
+        <span class="sum">选择版本</span>
+      {/if}
+      <svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" /></svg>
+    </button>
+    {#if open}
+      <div class="menu" role="group" aria-label="要清理的版本">
+        {#each options as o (o.value)}
+          {#if o.value === NO_VERSION && majors.length}<div class="sep" aria-hidden="true"></div>{/if}
+          <label class="opt">
+            <input type="checkbox" checked={versions.has(o.value)} onchange={() => toggle(o.value)} />
+            {#if o.value === NO_VERSION}
+              <span class="v" title="标题里没有版本号、没法按版本判断的指南">无版本</span>
+            {:else}
+              <span class="v num">{o.value}</span>
+              {#if o.value === newest}<span class="tag">最新</span>{/if}
+            {/if}
+            <span class="c num">{o.count}</span>
+          </label>
         {/each}
-        <option value="">不按版本</option>
-      </select>
-    </label>
-  {/if}
-  {#if unknownCount > 0}
-    <label class="unknown" title="标题里没有版本号、没法按版本判断的指南">
-      <input type="checkbox" checked={includeUnknown} onchange={(e) => onChange(cutoff, e.currentTarget.checked)} />
-      {majors.length ? '加上' : '列出'}无版本的 · <span class="num">{unknownCount}</span> 条
-    </label>
-  {/if}
+        {#if !isDefault}
+          <div class="foot">
+            <button type="button" class="link" onclick={() => onChange(null)}>恢复默认</button>
+          </div>
+        {/if}
+      </div>
+    {/if}
+  </div>
   {#if isDefault && def.keptPrevious && previous}
     <span class="note">{newest} 刚出（只到 {newestPatch}），{previous} 也先保留</span>
   {/if}
@@ -72,43 +128,78 @@
   .vfilter {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 8px;
     min-width: 0;
   }
-  .field {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
   .lbl { color: var(--muted); white-space: nowrap; }
-  select {
-    appearance: none;
-    padding: 5px 30px 5px 10px;
+  .dropdown { position: relative; flex-shrink: 0; }
+  .trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    background: var(--raised);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .trigger.empty .sum { color: var(--muted); font-weight: 500; }
+  .trigger .n { color: var(--muted); font-weight: 500; }
+  .trigger svg {
+    width: 10px;
+    height: 6px;
+    margin-left: 4px;
+    fill: none;
+    stroke: var(--gold);
+    stroke-width: 1.5;
+  }
+  .trigger[aria-expanded='true'] { border-color: var(--gold); }
+  .trigger[aria-expanded='true'] svg { transform: rotate(180deg); }
+
+  .menu {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 4px);
+    left: 0;
+    min-width: 100%;
+    width: max-content;
+    max-height: 60vh;
+    overflow-y: auto;
+    padding: 4px;
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    background:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23c9a45c' stroke-width='1.5'/%3E%3C/svg%3E")
-        no-repeat right 10px center / 10px 6px,
-      var(--raised);
-    color: var(--ink);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
+    background: var(--raised);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
   }
-  select:hover { border-color: var(--muted); }
-  select:focus-visible { outline: none; border-color: var(--gold); }
-  option { background: var(--raised); color: var(--ink); font-weight: 500; }
-  .unknown {
+  .opt {
     display: flex;
     align-items: center;
-    gap: 7px;
-    color: var(--muted);
-    white-space: nowrap;
+    gap: 9px;
+    min-width: 170px;
+    padding: 6px 10px;
+    border-radius: 2px;
     cursor: pointer;
   }
-  .unknown:hover { color: var(--ink); }
+  .opt:hover { background: var(--hover); }
+  .v { font-weight: 600; }
+  .tag {
+    padding: 0 5px;
+    border-radius: 2px;
+    font-size: 11px;
+    color: var(--fresh);
+    background: color-mix(in srgb, var(--fresh) 15%, transparent);
+  }
+  .c { margin-left: auto; padding-left: 16px; color: var(--muted); font-size: 13px; }
+  .sep { height: 1px; margin: 4px 6px; background: var(--line); }
+  .foot {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 4px;
+    padding: 6px 10px 4px;
+    border-top: 1px solid var(--line);
+  }
   .note {
     overflow: hidden;
+    margin-left: 8px;
     color: var(--faint);
     font-size: 13px;
     text-overflow: ellipsis;

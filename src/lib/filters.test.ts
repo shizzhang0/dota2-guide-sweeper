@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   compareMajor,
-  defaultCutoff,
-  inRange,
+  defaultVersions,
+  inVersions,
+  NO_VERSION,
   matchesKeyword,
   patchMajor,
   patchMajors,
@@ -47,19 +48,17 @@ describe('patchMajor / compareMajor', () => {
   })
 })
 
-describe('inRange', () => {
-  const r = { cutoff: '7.40', includeUnknown: false }
-  it('分界版本及更早的算进来', () => {
-    expect(inRange(guide(1, { patch: '7.40c' }), r)).toBe(true)
-    expect(inRange(guide(1, { patch: '7.9' }), r)).toBe(true)
-    expect(inRange(guide(1, { patch: '7.41f' }), r)).toBe(false)
+describe('inVersions', () => {
+  const v = new Set(['7.40', '7.9'])
+  it('只算选中的大版本', () => {
+    expect(inVersions(guide(1, { patch: '7.40c' }), v)).toBe(true)
+    expect(inVersions(guide(1, { patch: '7.9' }), v)).toBe(true)
+    expect(inVersions(guide(1, { patch: '7.39' }), v)).toBe(false)
+    expect(inVersions(guide(1, { patch: '7.41f' }), v)).toBe(false)
   })
-  it('没有版本号的只在勾选时算进来', () => {
-    expect(inRange(guide(1, { patch: null }), r)).toBe(false)
-    expect(inRange(guide(1, { patch: null }), { ...r, includeUnknown: true })).toBe(true)
-  })
-  it('没有分界时只看没有版本号的', () => {
-    expect(inRange(guide(1, { patch: '7.20' }), { cutoff: null, includeUnknown: true })).toBe(false)
+  it('没有版本号的只在选了“无版本”时算进来', () => {
+    expect(inVersions(guide(1, { patch: null }), v)).toBe(false)
+    expect(inVersions(guide(1, { patch: null }), new Set([NO_VERSION]))).toBe(true)
   })
 })
 
@@ -84,19 +83,19 @@ describe('patchMajors', () => {
   })
 })
 
-describe('defaultCutoff', () => {
+describe('defaultVersions', () => {
   const gs = (...patches: (string | null)[]) => patches.map((p, i) => guide(i, { patch: p }))
   it('最新版本出到 b 以后：除最新版本外都清理', () => {
-    expect(defaultCutoff(gs('7.42b', '7.42a', '7.41f', '7.40c'))).toEqual({ cutoff: '7.41', keptPrevious: false })
+    expect(defaultVersions(gs('7.42b', '7.42a', '7.41f', '7.40c', null))).toEqual({ versions: ['7.41', '7.40'], keptPrevious: false })
   })
   it('最新版本还只有 a：上一个版本也保留', () => {
-    expect(defaultCutoff(gs('7.42a', '7.42', '7.41f', '7.40c', '7.37'))).toEqual({ cutoff: '7.40', keptPrevious: true })
+    expect(defaultVersions(gs('7.42a', '7.42', '7.41f', '7.40c', '7.37'))).toEqual({ versions: ['7.40', '7.37'], keptPrevious: true })
   })
   it('只有两个版本且最新的刚出：先都不清理', () => {
-    expect(defaultCutoff(gs('7.42a', '7.41f'))).toEqual({ cutoff: null, keptPrevious: true })
+    expect(defaultVersions(gs('7.42a', '7.41f'))).toEqual({ versions: [], keptPrevious: true })
   })
   it('只有一个版本：不清理', () => {
-    expect(defaultCutoff(gs('7.42a', null))).toEqual({ cutoff: null, keptPrevious: false })
+    expect(defaultVersions(gs('7.42a', null))).toEqual({ versions: [], keptPrevious: false })
   })
 })
 

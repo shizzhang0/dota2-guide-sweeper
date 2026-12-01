@@ -14,7 +14,7 @@
     resubscribe,
     unsubscribe,
   } from './lib/api'
-  import { defaultCutoff, inRange, matchesKeyword, type Range } from './lib/filters'
+  import { defaultVersions, inVersions, matchesKeyword } from './lib/filters'
   import { formatAgo, formatDuration } from './lib/format'
   import logo from '../src-tauri/icons/icon.svg'
   import type { BatchOutcome, CacheFile, Guide, Progress } from './lib/types'
@@ -28,8 +28,8 @@
   // 让“x 分钟前”“x 个月前”定时刷新
   let now = $state(Date.now() / 1000)
 
-  /** 用户选的清理范围；null 表示用默认的（见 defaultCutoff） */
-  let chosenRange = $state<Range | null>(null)
+  /** 用户选的要清理的版本；null 表示用默认的（见 defaultVersions） */
+  let chosenVersions = $state<string[] | null>(null)
   let keyword = $state('')
   const selected = new SvelteSet<number>()
 
@@ -105,26 +105,26 @@
   }
 
   const guides = $derived(cache?.guides ?? [])
-  const range = $derived<Range>(chosenRange ?? { cutoff: defaultCutoff(guides).cutoff, includeUnknown: false })
+  const versions = $derived(new Set(chosenVersions ?? defaultVersions(guides).versions))
   /** 清理范围里的指南（还没按关键词过滤） */
-  const candidates = $derived(guides.filter((g) => inRange(g, range)))
+  const candidates = $derived(guides.filter((g) => inVersions(g, versions)))
   const shown = $derived(candidates.filter((g) => matchesKeyword(g, keyword)))
   const shownIds = $derived(new Set(shown.map((g) => g.id)))
   const selectedHidden = $derived([...selected].filter((id) => !shownIds.has(id)).length)
   const emptyText = $derived(
     keyword.trim()
       ? '没有匹配这个关键词的指南'
-      : range.cutoff === null && !range.includeUnknown
+      : versions.size === 0
         ? '在左上角选要清理的版本'
         : '这个范围里没有指南',
   )
 
-  /** 换清理范围：范围外的不再算选中 */
-  function setRange(cutoff: string | null, includeUnknown: boolean) {
-    chosenRange = { cutoff, includeUnknown }
+  /** 换清理范围（null 表示恢复默认）：范围外的不再算选中 */
+  function setVersions(next: string[] | null) {
+    chosenVersions = next
     for (const id of [...selected]) {
       const g = guides.find((x) => x.id === id)
-      if (!g || !inRange(g, chosenRange)) selected.delete(id)
+      if (!g || !inVersions(g, versions)) selected.delete(id)
     }
   }
 
@@ -311,10 +311,9 @@
         <div class="toolbar">
           <VersionFilter
             {guides}
-            cutoff={range.cutoff}
-            includeUnknown={range.includeUnknown}
-            isDefault={chosenRange === null}
-            onChange={setRange}
+            {versions}
+            isDefault={chosenVersions === null}
+            onChange={setVersions}
           />
           <div class="grow"></div>
           {#if keyword.trim()}
