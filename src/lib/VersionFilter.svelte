@@ -42,8 +42,6 @@
   })
   const previous = $derived(majors[1]?.value ?? null)
 
-  const total = $derived(options.filter((o) => versions.has(o.value)).reduce((n, o) => n + o.count, 0))
-
   /** 按钮上的摘要：选了从最旧开始连着的几个版本就写“x 及更早”，否则列出来，太多就写个数 */
   const summary = $derived.by(() => {
     const picked = majors.filter((m) => versions.has(m.value)).map((m) => m.value)
@@ -90,7 +88,7 @@
       onclick={() => (open = !open)}
     >
       {#if summary}
-        <span class="sum">{summary}</span><span class="n num">· {total} 条</span>
+        <span class="sum">{summary}</span>
       {:else}
         <span class="sum">选择版本</span>
       {/if}
@@ -143,7 +141,6 @@
     white-space: nowrap;
   }
   .trigger.empty .sum { color: var(--muted); font-weight: 500; }
-  .trigger .n { color: var(--muted); font-weight: 500; }
   .trigger svg {
     width: 10px;
     height: 6px;

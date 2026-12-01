@@ -316,9 +316,6 @@
             onChange={setVersions}
           />
           <div class="grow"></div>
-          {#if keyword.trim()}
-            <span class="of">搜到 <span class="num">{shown.length}</span> / {candidates.length} 条</span>
-          {/if}
           <input type="search" class="search" placeholder="在列表里搜标题、作者、英雄" aria-label="搜索" bind:value={keyword} />
           <!-- 打开时和每次操作后都会自动刷新；这里给工具开着时在别处改了订阅的情况用 -->
           <button type="button" class="refresh" onclick={refresh} disabled={busy !== null} title="重新从 Steam 读取订阅列表">
@@ -337,10 +334,16 @@
 
         <div class="actionbar" class:active={selected.size > 0}>
           <div class="summary">
+            <!-- 列表条数放这里，和已选条数挨着 -->
             {#if selected.size === 0}
-              <span class="muted">勾选要取消订阅的指南：表头的勾选框可以全选，按住 Shift 可以连选。</span>
+              {#if keyword.trim()}
+                搜到 <strong class="num">{shown.length}</strong> 条<span class="muted">（共 {candidates.length} 条）</span>
+              {:else}
+                共 <strong class="num">{candidates.length}</strong> 条
+              {/if}
+              <span class="muted">· 勾选要取消订阅的：表头的勾选框可以全选，按住 Shift 可以连选。</span>
             {:else}
-              已选 <strong class="num">{selected.size}</strong> 条
+              已选 <strong class="num">{selected.size}</strong> 条<span class="muted"> / 共 {candidates.length} 条</span>
               {#if selectedHidden > 0}<span class="muted">· 其中 {selectedHidden} 条被搜索隐藏了</span>{/if}
             {/if}
           </div>
@@ -542,7 +545,6 @@
     min-height: 54px;
     padding: 14px 0 10px;
   }
-  .of { color: var(--muted); white-space: nowrap; }
   .search { width: 280px; flex-shrink: 0; align-self: center; }
 
   .actionbar {

@@ -173,6 +173,8 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
+    /* 一直给滚动条留位置：条数变多出现滚动条时，表格不会突然变窄 */
+    scrollbar-gutter: stable;
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--surface);
