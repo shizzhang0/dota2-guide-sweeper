@@ -1,3 +1,5 @@
+import { lang } from './i18n.svelte'
+
 /**
  * 英雄英文名 → 国服官方中文名。
  * 数据取自 Dota 2 客户端自带的本地化文件（pak01_dir.vpk 里的
@@ -144,4 +146,9 @@ const key = (en: string) => en.toLowerCase().replace(/[^a-z]/g, '')
 /** 英雄的中文名；认不出的返回英文原名 */
 export function heroName(en: string): string {
   return HERO_NAMES[key(en)] ?? en
+}
+
+/** 表格里显示的英雄名：中文界面用中文名，英文界面用标签里的英文名 */
+export function heroLabel(en: string): string {
+  return lang() === 'en' ? en : heroName(en)
 }

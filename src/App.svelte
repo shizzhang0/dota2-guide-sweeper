@@ -12,10 +12,12 @@
     openGuide,
     refreshList,
     resubscribe,
+    setBackendLanguage,
     unsubscribe,
   } from './lib/api'
   import { defaultVersions, inVersions, matchesKeyword } from './lib/filters'
   import { formatAgo, formatDuration } from './lib/format'
+  import { lang, setLang, t, tAround, type Lang } from './lib/i18n.svelte'
   import logo from '../src-tauri/icons/icon.svg'
   import type { BatchOutcome, CacheFile, Guide, Progress } from './lib/types'
 
@@ -69,7 +71,8 @@
   }
 
   /** Steam 子进程报的“Steam 还没就绪”（连不上、没登录、离线模式），见 worker.rs */
-  const steamNotReady = (msg: string) => msg.includes('连接 Steam 失败') || msg.includes('没有登录')
+  const steamNotReady = (msg: string) =>
+    ['连接 Steam 失败', '没有登录', 'Couldn’t connect to Steam', 'isn’t signed in'].some((s) => msg.includes(s))
 
   /**
    * 刚打开软件：Steam 没在运行就先等它；在运行就直接刷新列表（只连一次 Steam）。
@@ -111,10 +114,10 @@
   const shown = $derived(candidates.filter((g) => matchesKeyword(g, keyword)))
   const emptyText = $derived(
     keyword.trim()
-      ? '没搜到相关的指南'
+      ? t('empty.noMatch')
       : versions.size === 0
-        ? '先在左上角选版本'
-        : '这些版本下没有指南',
+        ? t('empty.noVersion')
+        : t('empty.noneInRange'),
   )
 
   /** 换清理范围（null 表示恢复默认）：范围外的不再算选中 */
@@ -126,8 +129,17 @@
     }
   }
 
+  /** 切换界面语言；后端的提示文字也跟着换 */
+  function switchLang(l: Lang) {
+    setLang(l)
+    setBackendLanguage(l).catch(() => {})
+  }
+
   onMount(() => {
-    loadCache()
+    // 先告诉后端用哪种语言，再开始连 Steam
+    setBackendLanguage(lang())
+      .catch(() => {})
+      .then(loadCache)
       .then((c) => (cache = c))
       .catch((e) => (error = String(e)))
       .finally(() => {
@@ -182,7 +194,7 @@
   const onProgress = (p: Progress) => (progress = p)
 
   async function refresh() {
-    await ensureSteam('刷新列表')
+    await ensureSteam(t('action.refresh'))
     await runSteam('refresh', async () => applyCache(await refreshList(onProgress)))
   }
 
@@ -190,7 +202,7 @@
     const byId = new Map(guides.map((g) => [g.id, g]))
     const targets = [...selected].map((id) => byId.get(id)).filter((g): g is Guide => !!g)
     if (!targets.length) return
-    await ensureSteam(`取消订阅 ${targets.length} 条`)
+    await ensureSteam(t('action.unsubscribe', { n: targets.length }))
     confirm = { guides: targets, dotaRunning: await isDotaRunning() }
   }
 
@@ -211,7 +223,7 @@
   }
 
   async function doResubscribe(targets: Guide[], account: string | null) {
-    await ensureSteam(`重新订阅 ${targets.length} 条`)
+    await ensureSteam(t('action.resubscribe', { n: targets.length }))
     report = null // 和下面开始执行在同一次更新里：结果框直接变成进度
     await runSteam(
       'subscribe',
@@ -236,21 +248,21 @@
     try {
       await openGuide(id)
     } catch (e) {
-      error = `打开网页失败：${e}`
+      error = t('open.failed', { e: String(e) })
     }
   }
 
   const percent = $derived(progress && progress.total > 0 ? (progress.done / progress.total) * 100 : 0)
   const progressText = $derived.by(() => {
-    if (!progress) return '正在连接 Steam…'
-    const n = `（${progress.done} / ${progress.total}）`
+    if (!progress) return t('progress.connecting')
+    const n = { done: progress.done, total: progress.total }
     // 批量操作做完后会重新拉一次列表来核对
-    const verifying = busy !== 'refresh' ? '核对结果：' : ''
+    const verify = (text: string) => (busy !== 'refresh' ? t('progress.verify', { text }) : text)
     switch (progress.stage) {
-      case 'unsubscribe': return `正在取消订阅${n}`
-      case 'subscribe': return `正在重新订阅${n}`
-      case 'details': return `${verifying}正在获取订阅${n}`
-      case 'names': return `${verifying}正在获取作者名${n}`
+      case 'unsubscribe': return t('progress.unsubscribe', n)
+      case 'subscribe': return t('progress.subscribe', n)
+      case 'details': return verify(t('progress.details', n))
+      case 'names': return verify(t('progress.names', n))
     }
   })
 
@@ -266,10 +278,11 @@
   )
   const dialogTitle = $derived.by(() => {
     switch (dialog) {
-      case 'confirm': return `取消订阅 ${confirm?.guides.length} 条指南？`
-      case 'progress': return busy === 'refresh' ? '正在刷新列表' : busy === 'unsubscribe' ? '正在取消订阅' : '正在重新订阅'
-      case 'report': return report?.kind === 'unsubscribe' ? '取消订阅完成' : '重新订阅完成'
-      case 'error': return '操作失败'
+      case 'confirm': return t('dialog.confirm', { n: confirm?.guides.length ?? 0 })
+      case 'progress':
+        return t(busy === 'refresh' ? 'dialog.refreshing' : busy === 'unsubscribe' ? 'dialog.unsubscribing' : 'dialog.resubscribing')
+      case 'report': return t(report?.kind === 'unsubscribe' ? 'dialog.unsubscribed' : 'dialog.resubscribed')
+      case 'error': return t('dialog.error')
       default: return ''
     }
   })
@@ -289,7 +302,7 @@
   <header>
     <div class="brand">
       <img src={logo} alt="" width="26" height="26" />
-      <span>指南订阅清理</span>
+      <span>{t('app.brand')}</span>
     </div>
     {#if cache}
       <div class="acct">
@@ -298,9 +311,14 @@
           <strong title="SteamID {cache.account.steamId}">{cache.account.name}</strong>
           <span class="sep-dot">·</span>
         {/if}
-        <span>{formatAgo(cache.fetchedAt, now)}刷新</span>
+        <span>{t('app.refreshedAgo', { ago: formatAgo(cache.fetchedAt, now) })}</span>
       </div>
     {/if}
+    <div class="grow"></div>
+    <div class="lang" role="group" aria-label={t('app.langLabel')}>
+      <button type="button" aria-pressed={lang() === 'zh'} onclick={() => switchLang('zh')}>中文</button>
+      <button type="button" aria-pressed={lang() === 'en'} onclick={() => switchLang('en')}>EN</button>
+    </div>
   </header>
 
   {#if cache && guides.length > 0}
@@ -314,11 +332,11 @@
             onChange={setVersions}
           />
           <div class="grow"></div>
-          <input type="search" class="search" placeholder="搜标题、作者或英雄" aria-label="搜索" bind:value={keyword} />
+          <input type="search" class="search" placeholder={t('toolbar.search')} aria-label={t('toolbar.search')} bind:value={keyword} />
           <!-- 打开时和每次操作后都会自动刷新；这里给工具开着时在别处改了订阅的情况用 -->
-          <button type="button" class="refresh" onclick={refresh} disabled={busy !== null} title="重新从 Steam 拉一遍订阅">
+          <button type="button" class="refresh" onclick={refresh} disabled={busy !== null} title={t('toolbar.refreshTitle')}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" /></svg>
-            {busy === 'refresh' ? '正在刷新…' : '刷新'}
+            {busy === 'refresh' ? t('toolbar.refreshing') : t('toolbar.refresh')}
           </button>
         </div>
 
@@ -333,17 +351,19 @@
         <div class="actionbar" class:active={selected.size > 0}>
           <div class="summary">
             {#if selected.size === 0}
-              共 <strong class="num">{shown.length}</strong> 条
+              {@const [pre, post] = tAround('bar.total')}
+              {pre}<strong class="num">{shown.length}</strong>{post}
             {:else}
-              已选 <strong class="num">{selected.size}</strong> 条
+              {@const [pre, post] = tAround('bar.selected')}
+              {pre}<strong class="num">{selected.size}</strong>{post}
             {/if}
           </div>
           <div class="actions">
             {#if selected.size > 0}
-              <button type="button" onclick={() => selected.clear()} disabled={busy !== null}>全不选</button>
+              <button type="button" onclick={() => selected.clear()} disabled={busy !== null}>{t('bar.deselect')}</button>
             {/if}
             <button type="button" class="danger" onclick={askUnsubscribe} disabled={busy !== null || selected.size === 0}>
-              取消订阅{selected.size > 0 ? ` ${selected.size} 条` : ''}
+              {selected.size > 0 ? t('bar.unsubscribeN', { n: selected.size }) : t('bar.unsubscribe')}
             </button>
           </div>
         </div>
@@ -352,19 +372,17 @@
   {:else}
     <div class="empty">
       {#if loading}
-        <p class="muted">正在读取上次的列表…</p>
+        <p class="muted">{t('empty.loading')}</p>
       {:else if cache}
         <img src={logo} alt="" width="56" height="56" />
-        <h2>没有订阅任何指南</h2>
-        <p class="muted">已经清理干净了。在游戏里订阅了新指南后，可以再刷新看看。</p>
-        <button type="button" onclick={refresh} disabled={busy !== null}>重新刷新</button>
+        <h2>{t('empty.none.title')}</h2>
+        <p class="muted">{t('empty.none.body')}</p>
+        <button type="button" onclick={refresh} disabled={busy !== null}>{t('empty.none.button')}</button>
       {:else}
         <img src={logo} alt="" width="56" height="56" />
-        <h2>先从 Steam 读取订阅</h2>
-        <p class="muted">
-          工具只在刷新和取消订阅时短暂连接 Steam，其余时间不影响启动 Dota 2。
-        </p>
-        <button type="button" class="primary big" onclick={refresh} disabled={busy !== null}>刷新列表</button>
+        <h2>{t('empty.first.title')}</h2>
+        <p class="muted">{t('empty.first.body')}</p>
+        <button type="button" class="primary big" onclick={refresh} disabled={busy !== null}>{t('empty.first.button')}</button>
       {/if}
     </div>
   {/if}
@@ -378,45 +396,43 @@
         {#each c.guides.slice(0, 8) as g (g.id)}
           <li title={g.title}>{g.title}</li>
         {/each}
-        {#if c.guides.length > 8}<li class="muted">…等共 {c.guides.length} 条</li>{/if}
+        {#if c.guides.length > 8}<li class="muted">{t('confirm.more', { n: c.guides.length })}</li>{/if}
       </ul>
-      <p>做完后，在结果里可以“撤销本次”；关掉结果就不能撤销了。</p>
-      <p class="muted">
-        预计需要{formatDuration(c.guides.length * 0.35 + 6)}。期间工具会连着 Steam，这时无法启动 Dota 2。
-      </p>
+      <p>{t('confirm.undoNote')}</p>
+      <p class="muted">{t('confirm.duration', { d: formatDuration(c.guides.length * 0.35 + 6) })}</p>
       {#if c.dotaRunning}
-        <p class="warn">Dota 2 正在运行：取消后，游戏里的指南列表可能要重启游戏才会更新。</p>
+        <p class="warn">{t('confirm.dota')}</p>
       {/if}
     {:else if dialog === 'progress'}
       <div class="progress" role="status">
         <p>{progressText}</p>
         <div class="bar" class:indeterminate={!progress}><div class="bar-fill" style:width="{percent}%"></div></div>
-        <p class="muted">完成前请勿启动 Dota 2。</p>
+        <p class="muted">{t('progress.noDota')}</p>
       </div>
     {:else if dialog === 'report' && report}
       {@const r = report}
       <div class="result">
-        <div><strong class="num ok">{okCount}</strong><span>{r.kind === 'unsubscribe' ? '已取消' : '已重新订阅'}</span></div>
+        <div><strong class="num ok">{okCount}</strong><span>{t(r.kind === 'unsubscribe' ? 'report.unsubscribed' : 'report.resubscribed')}</span></div>
         {#if failed.length > 0}
-          <div><strong class="num fail">{failed.length}</strong><span>失败</span></div>
+          <div><strong class="num fail">{failed.length}</strong><span>{t('report.failed')}</span></div>
         {/if}
       </div>
       {#if r.outcome.aborted}
-        <p class="warn">中途停止了：{r.outcome.aborted}。没做完的条目没有改动，确认 Steam 正常后可以重新选中再试。</p>
+        <p class="warn">{t('report.aborted', { r: r.outcome.aborted })}</p>
       {/if}
       {#if failed.length > 0}
         <ul class="failures">
           {#each failed as f (f.id)}
             <li>
               <span class="title" title={r.guides.get(f.id)?.title}>{r.guides.get(f.id)?.title ?? f.id}</span>
-              <span class="reason">{f.error ?? '未知错误'}</span>
+              <span class="reason">{f.error ?? t('report.unknownError')}</span>
             </li>
           {/each}
         </ul>
-        <p class="muted">失败的仍在订阅里，可以稍后重新选中再试。</p>
+        <p class="muted">{t('report.failedNote')}</p>
       {/if}
       {#if r.outcome.refreshError}
-        <p class="warn">操作后刷新列表失败（{r.outcome.refreshError}），列表是根据结果推算的，建议稍后手动刷新。</p>
+        <p class="warn">{t('report.refreshError', { e: r.outcome.refreshError })}</p>
       {/if}
     {:else if dialog === 'error'}
       <p class="error-text" role="alert">{error}</p>
@@ -425,16 +441,16 @@
     {#snippet actions()}
       {#if dialog === 'confirm' && confirm}
         <!-- 默认焦点给“先不了”，免得回车直接取消订阅 -->
-        <button type="button" onclick={() => (confirm = null)} use:focusOnMount>先不了</button>
-        <button type="button" class="danger" onclick={doUnsubscribe}>取消订阅 {confirm.guides.length} 条</button>
+        <button type="button" onclick={() => (confirm = null)} use:focusOnMount>{t('confirm.cancel')}</button>
+        <button type="button" class="danger" onclick={doUnsubscribe}>{t('action.unsubscribe', { n: confirm.guides.length })}</button>
       {:else if dialog === 'report' && report}
         {#if report.kind === 'unsubscribe' && okCount > 0}
-          <button type="button" onclick={undoReport}>撤销本次（重新订阅 {okCount} 条）</button>
+          <button type="button" onclick={undoReport}>{t('report.undo', { n: okCount })}</button>
         {/if}
         <!-- 默认焦点给“好的”，免得回车误触撤销 -->
-        <button type="button" class="primary" onclick={() => (report = null)} use:focusOnMount>好的</button>
+        <button type="button" class="primary" onclick={() => (report = null)} use:focusOnMount>{t('common.ok')}</button>
       {:else if dialog === 'error'}
-        <button type="button" class="primary" onclick={() => (error = null)} use:focusOnMount>好的</button>
+        <button type="button" class="primary" onclick={() => (error = null)} use:focusOnMount>{t('common.ok')}</button>
       {/if}
     {/snippet}
   </Modal>
@@ -481,6 +497,22 @@
   .acct strong { color: var(--ink); font-weight: 600; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--fresh); }
   .sep-dot { color: var(--faint); }
+  /* 右上角切换语言 */
+  .lang { display: flex; }
+  .lang button {
+    padding: 3px 10px;
+    font-size: 12.5px;
+    color: var(--muted);
+    background: transparent;
+  }
+  .lang button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+  .lang button:last-child { margin-left: -1px; border-radius: 0 var(--radius) var(--radius) 0; }
+  .lang button[aria-pressed='true'] {
+    position: relative;
+    border-color: var(--gold);
+    color: var(--gold);
+    font-weight: 600;
+  }
   button.refresh {
     display: inline-flex;
     align-items: center;

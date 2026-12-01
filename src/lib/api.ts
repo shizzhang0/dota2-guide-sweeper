@@ -87,3 +87,9 @@ export async function openGuide(id: number): Promise<void> {
   const { openUrl } = await import('@tauri-apps/plugin-opener')
   await openUrl(guideUrl(id))
 }
+
+/** 告诉后端界面用哪种语言，后端的提示文字（报错等）跟着切换 */
+export async function setBackendLanguage(lang: 'zh' | 'en'): Promise<void> {
+  if (useMock) return
+  return invoke('set_language', { lang })
+}

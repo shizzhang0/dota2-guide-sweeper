@@ -5,8 +5,8 @@
 <h1 align="center">dota2-guide-sweeper</h1>
 
 <p align="center">
-  批量取消 Dota 2 游戏内指南（创意工坊 <code>IntegratedGuide</code>）订阅的 Windows 桌面小工具<br>
-  通过本地 Steam 客户端操作 · 不登录网页，不碰密码和 Cookie
+  A small Windows desktop tool for bulk-unsubscribing from Dota 2 in-game guides (Workshop <code>IntegratedGuide</code> items)<br>
+  Works through your local Steam client · no web login, never touches passwords or cookies
 </p>
 
 <p align="center">
@@ -14,94 +14,117 @@
   <img src="https://img.shields.io/badge/platform-Windows-lightgrey.svg" alt="Platform: Windows">
 </p>
 
-## 状态
+<p align="center">English · <a href="README.zh-CN.md">简体中文</a></p>
 
-| 阶段 | 内容 | 状态 |
+## Why
+
+The Steam website only lets you unsubscribe from guides one at a time. After a few major patches, most of your
+subscribed guides are outdated. This tool lists them by patch and removes the old ones in one go.
+
+## Status
+
+| Milestone | Scope | Status |
 |---|---|---|
-| M0 | Steamworks 验证（结论见 [docs/steamworks-notes.md](docs/steamworks-notes.md)） | ✅ |
-| M1 | Tauri 骨架、Steam 子进程协议、刷新列表、表格展示 | ✅ |
-| M2 | 筛选、勾选、白名单、解析标题里的版本和位置、作者名 | ✅ |
-| M3 | 执行取消（备份、进度、报告）和从备份恢复 | ✅ |
-| M4 | 绿色版打包，补充边界情况的处理 | ✅ |
+| M0 | Steamworks feasibility check (notes in [docs/steamworks-notes.md](docs/steamworks-notes.md), Chinese) | ✅ |
+| M1 | Tauri skeleton, Steam worker protocol, list refresh, table | ✅ |
+| M2 | Filtering, selection, parsing patch and role from titles, author names | ✅ |
+| M3 | Unsubscribing with progress and a result report | ✅ |
+| M4 | Portable build, edge-case handling | ✅ |
+| M5 | Chinese and English UI | ✅ |
 
-## 使用
+## Usage
 
-绿色版，不需要安装：解压 `dota2-guide-sweeper-<版本>-win64.zip`，双击 `dota2-guide-sweeper.exe`。
+It's a portable app, no installer: unzip `dota2-guide-sweeper-<version>-win64.zip` and double-click `dota2-guide-sweeper.exe`.
 
-工具要通过 Steam 客户端读取和取消订阅。每次打开时会先确认 Steam 在运行并且已登录，
-没有的话只能选"启动 Steam"或"退出"；Steam 登录好后会自动刷新列表。用到一半 Steam 被关掉，也是同样的处理。
+The tool reads and removes subscriptions through the Steam client. Every time it opens, it first checks that Steam is
+running and signed in. If not, you can only choose "Start Steam" or "Quit"; once Steam is signed in, the list refreshes
+automatically. The same happens if Steam is closed while the tool is open.
 
-1. 打开后会自动从 Steam 拉取订阅。工具开着时你在别处改了订阅，可以点列表上方搜索框旁边的"刷新"。
-2. 列表左上角的下拉框按版本（从指南标题里识别）选范围，可以多选，勾上的版本会列出来。
-   默认除最新版本外都勾上；最新版本刚出（还只到 a，比如 7.42a）时，上一个版本也先保留。
-   标题里没有版本号的在最下面的"无版本"，默认不勾。
-3. 勾选要取消订阅的。表头的勾选框可以全选，再去掉想留的；按住 Shift 可以连选。
-4. 点"取消订阅"。做完后的结果里可以"撤销本次"（把刚取消的重新订阅回来）；关掉结果后就不能撤销了。
+1. On launch the tool pulls your subscriptions from Steam. If you change subscriptions elsewhere while it's open,
+   click "Refresh" next to the search box.
+2. The dropdown at the top left picks which patches to clean up (detected from guide titles). It's a multi-select;
+   guides from the checked patches are listed.
+   By default every patch except the latest is checked. When the latest patch is brand new (only at "a", e.g. 7.42a),
+   the previous patch is kept too.
+   Guides without a patch number in the title are under "No version" at the bottom, unchecked by default.
+3. Check the guides to unsubscribe from. The header checkbox selects all, then uncheck the ones you want to keep;
+   hold Shift to select a range.
+4. Click "Unsubscribe". The result dialog has an "Undo" button that resubscribes what was just removed;
+   once you close the result, it can't be undone.
 
-- 需要 Windows 10/11（自带 WebView2）。`steam_api64.dll` 必须和 exe 放在同一个文件夹。
-- 程序没有付费签名，第一次运行时 Windows 可能提示"已保护你的电脑"，点"更多信息" → "仍要运行"。
-- 同一时间只能开一个窗口，再次打开会切回已有的窗口。
-- 刷新、取消订阅的那几秒到几分钟里，工具连着 Steam，这时启动不了 Dota 2；做完就不影响了。
-- 缓存存在 `%APPDATA%\io.github.shizzhang0.dota2-guide-sweeper\`。
-  不想用了，删掉程序文件夹和这个数据目录即可，不会在系统里留下别的东西。
+- Requires Windows 10/11 (WebView2 is built in). `steam_api64.dll` must stay in the same folder as the exe.
+- The app isn't code-signed. On first run Windows may show "Windows protected your PC"; click "More info" → "Run anyway".
+- The UI is available in Chinese and English. It follows your system language; switch it at the top right.
+- Only one window can be open at a time; opening it again brings the existing window to the front.
+- While refreshing or unsubscribing (a few seconds to a few minutes), the tool is connected to Steam and Dota 2 can't
+  be launched. Once it's done, it doesn't get in the way.
+- The cache lives in `%APPDATA%\io.github.shizzhang0.dota2-guide-sweeper\`.
+  To remove the tool, delete its folder and this data folder; nothing else is left on your system.
 
-项目主页：<https://github.com/shizzhang0/dota2-guide-sweeper>
+Project page: <https://github.com/shizzhang0/dota2-guide-sweeper>
 
-## 工作方式
+## How it works
 
-- 通过本地 Steam 客户端（Steamworks `ISteamUGC`，appid 570）读取和修改订阅，不需要登录网页、不碰密码和 Cookie。
-- 界面进程**从不连接 Steam**。只有刷新列表、取消订阅这些操作时，才以 `--steam-worker` 参数启动同一个 exe 作为子进程，
-  做完立刻退出。原因：程序连着 Steam 期间，Steam 会认为 Dota 2 在运行，此时启动不了 Dota 2。
-- 数据存在 `%APPDATA%\io.github.shizzhang0.dota2-guide-sweeper\`：
-  `cache.json` 是上次拉取的列表。旧版本留下的 `backups\` 文件夹和 `whitelist.json` 已经不用了，可以删掉。
-- 批量取消的流程：逐条取消（失败自动重试 2 次）→ 重新拉列表核对每一条是否真的取消了。
-  Steam 中途断开、或连续 3 条失败时会停下，剩下的不动。
-- 列表记着所属的 Steam 账号；当前登录的账号对不上时拒绝执行，防止切换账号后误操作。
-- 只做清理：订阅新指南请在游戏里操作。重新订阅只用来“撤销本次”。
+- Reads and changes subscriptions through the local Steam client (Steamworks `ISteamUGC`, appid 570). No web login,
+  no passwords or cookies.
+- The UI process **never connects to Steam**. Only for refreshing or unsubscribing does it start the same exe with
+  `--steam-worker` as a child process, which exits as soon as it's done. Reason: while a program is connected to Steam
+  as appid 570, Steam thinks Dota 2 is running and won't launch it.
+- Data lives in `%APPDATA%\io.github.shizzhang0.dota2-guide-sweeper\`:
+  `cache.json` is the last fetched list. The `backups\` folder and `whitelist.json` from older versions are no longer
+  used and can be deleted.
+- Bulk unsubscribe: unsubscribe one by one (each failure retried twice) → fetch the list again and verify that every
+  guide was really removed. It stops if Steam disconnects or 3 guides fail in a row, leaving the rest untouched.
+- The list remembers which Steam account it belongs to; if a different account is signed in, the tool refuses to act,
+  so switching accounts can't lead to mistakes.
+- Cleanup only: subscribe to new guides in the game. Resubscribing is only used for "Undo".
 
-## 开发
+## Development
 
-需要：Rust（MSVC 工具链）、Node.js、WebView2（Win11 自带），运行时需要 Steam 客户端已登录。
+Requires Rust (MSVC toolchain), Node.js and WebView2 (built into Windows 11). Running it needs a signed-in Steam client.
 
 ```powershell
 npm install
-npm run tauri dev      # 启动桌面应用
-npm run dev            # 只启动前端；在浏览器里打开时自动使用假数据，方便调界面
-npm run check          # 前端类型检查
-npm test               # 前端单元测试（清理范围、标题解析、英雄名）
-cd src-tauri; cargo test   # 后端单元测试（标题解析）
-npm run package        # 打包绿色版，产物在 release-portable\
+npm run tauri dev      # run the desktop app
+npm run dev            # frontend only; opened in a browser it uses mock data, handy for UI work
+npm run check          # frontend type check
+npm test               # frontend unit tests (cleanup range, time formatting, hero names)
+cd src-tauri; cargo test   # backend unit tests (title parsing, message language)
+npm run package        # build the portable zip into release-portable\
 ```
 
-`steam_api64.dll` 由 `src-tauri/build.rs` 在构建时自动复制到 exe 旁边。
+`src-tauri/build.rs` copies `steam_api64.dll` next to the exe at build time.
 
-单独测试 Steam 子进程：
+To test the Steam worker on its own:
 
 ```powershell
 '{"op":"list"}' | .\src-tauri\target\debug\dota2-guide-sweeper.exe --steam-worker
 ```
 
-## 目录
+## Layout
 
 ```
-src/                前端（Svelte 5 + TypeScript）
-  lib/heroes.ts     英雄英文名 → 官方中文名
-  lib/filters.ts    清理范围、默认分界、Shift 连选的纯函数（有单元测试）
+src/                  frontend (Svelte 5 + TypeScript)
+  lib/i18n.svelte.ts  UI strings (Chinese / English) and language switching
+  lib/heroes.ts       hero English name → official Chinese name
+  lib/filters.ts      pure functions for cleanup range, default selection, Shift range select (unit tested)
   lib/VersionFilter.svelte / GuideTable.svelte / SteamDialog.svelte / Modal.svelte
 src-tauri/src/
-  main.rs           入口：根据 --steam-worker 决定是界面还是子进程
-  worker.rs         Steam 子进程：连接 Steam、执行请求、输出事件
-  worker_client.rs  界面进程一侧：启动子进程、读取事件
-  protocol.rs       两个进程之间的请求 / 事件定义
-  guide.rs          指南数据结构，从标签解析英雄和语言、从标题解析版本和位置
-  cache.rs          列表缓存
-  steam.rs          查 Steam / Dota 2 进程、从注册表找到并启动 Steam
-docs/               实测记录
-scripts/package-portable.ps1   绿色版打包脚本
+  main.rs             entry point: UI or Steam worker, depending on --steam-worker
+  worker.rs           Steam worker: connects to Steam, runs the request, emits events
+  worker_client.rs    UI side: starts the worker and reads its events
+  protocol.rs         request / event types shared by both processes
+  guide.rs            guide data; hero and language from tags, patch and role from titles
+  cache.rs            list cache
+  steam.rs            Steam / Dota 2 process checks, finding and starting Steam via the registry
+  i18n.rs             language of backend messages (tr! macro), follows the UI
+docs/                 test notes (Chinese)
+scripts/package-portable.ps1   portable build script
 ```
 
-## 许可
+## License
 
 [MIT](LICENSE) © Timothy
 
-绿色版里附带的 `steam_api64.dll` 是 Valve Steamworks SDK 的运行库，不属于本项目，不适用 MIT 许可。
+The `steam_api64.dll` shipped in the portable build is the Valve Steamworks SDK runtime. It isn't part of this project
+and isn't covered by the MIT license.
