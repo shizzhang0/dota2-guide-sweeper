@@ -83,4 +83,5 @@
 - Steam 没开时，初始化报 `NoSteamClient("Cannot create IPC pipe to Steam client process...")`。
 - steam_api 会往 stdout 打印 `Setting breakpad minidump AppID = 570` 之类的日志，子进程协议要能跳过这些行
   （我们用 `@@sweeper ` 前缀区分）。
-- `steam_api64.dll` 是隐式链接，exe 启动时就要能找到它，即使界面进程不连 Steam 也一样。
+- `steam_api64.dll` 默认是隐式链接，exe 启动时就要能找到它，即使界面进程不连 Steam 也一样。
+  现在改成了延迟加载（/DELAYLOAD）+ 把 dll 编进 exe，Steam 子进程用到前才解压、加载，见 `src-tauri/src/steam_dll.rs`。

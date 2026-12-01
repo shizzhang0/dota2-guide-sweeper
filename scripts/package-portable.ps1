@@ -1,4 +1,5 @@
-# 打包绿色版：编译 release → 收集 exe、steam_api64.dll、LICENSE、README → 压成 zip
+# 打包绿色版：编译 release → 收集 exe、LICENSE、README → 压成 zip
+# steam_api64.dll 已经编进 exe 里（见 src-tauri/src/steam_dll.rs），不用单独带
 # 用法（在项目根目录）：npm run package
 # 产物：release-portable\dota2-guide-sweeper-<版本>-win64.zip
 
@@ -19,16 +20,13 @@ if ($LASTEXITCODE -ne 0) { throw "tauri build 失败（退出码 $LASTEXITCODE�
 
 $release = Join-Path $root 'src-tauri\target\release'
 $exe = Join-Path $release 'dota2-guide-sweeper.exe'
-$dll = Join-Path $release 'steam_api64.dll'
-foreach ($f in $exe, $dll) {
-    if (-not (Test-Path $f)) { throw "找不到 $f" }
-}
+if (-not (Test-Path $exe)) { throw "找不到 $exe" }
 
 Write-Host "== 收集文件到 $stage"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force $stage | Out-Null
 # 说明文档直接用仓库的 README（英文 README.md、中文 README.zh-CN.md）
-Copy-Item $exe, $dll, (Join-Path $root 'LICENSE'), (Join-Path $root 'README.md'), (Join-Path $root 'README.zh-CN.md') $stage
+Copy-Item $exe, (Join-Path $root 'LICENSE'), (Join-Path $root 'README.md'), (Join-Path $root 'README.zh-CN.md') $stage
 
 Write-Host "== 压缩为 $zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }

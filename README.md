@@ -52,7 +52,7 @@ automatically. The same happens if Steam is closed while the tool is open.
 4. Click "Unsubscribe". The result dialog has an "Undo" button that resubscribes what was just removed;
    once you close the result, it can't be undone.
 
-- Requires Windows 10/11 (WebView2 is built in). `steam_api64.dll` must stay in the same folder as the exe.
+- Requires Windows 10/11 (WebView2 is built in). It's a single exe; nothing else needs to sit next to it.
 - The app isn't code-signed. On first run Windows may show "Windows protected your PC"; click "More info" → "Run anyway".
 - The UI is available in Chinese and English. It follows your system language; switch it at the top right.
 - Only one window can be open at a time; opening it again brings the existing window to the front.
@@ -71,7 +71,8 @@ Project page: <https://github.com/shizzhang0/dota2-guide-sweeper>
   `--steam-worker` as a child process, which exits as soon as it's done. Reason: while a program is connected to Steam
   as appid 570, Steam thinks Dota 2 is running and won't launch it.
 - Data lives in `%APPDATA%\io.github.shizzhang0.dota2-guide-sweeper\`:
-  `cache.json` is the last fetched list. The `backups\` folder and `whitelist.json` from older versions are no longer
+  `cache.json` is the last fetched list, and `steam_api64.dll` is extracted from the exe the first time the tool
+  connects to Steam. The `backups\` folder and `whitelist.json` from older versions are no longer
   used and can be deleted.
 - Bulk unsubscribe: unsubscribe one by one (each failure retried twice) → fetch the list again and verify that every
   guide was really removed. It stops if Steam disconnects or 3 guides fail in a row, leaving the rest untouched.
@@ -93,7 +94,9 @@ cd src-tauri; cargo test   # backend unit tests (title parsing, message language
 npm run package        # build the portable zip into release-portable\
 ```
 
-`src-tauri/build.rs` copies `steam_api64.dll` next to the exe at build time.
+`steam_api64.dll` is embedded in the exe (`src-tauri/build.rs` finds it, `src-tauri/src/steam_dll.rs` extracts it).
+It's delay-loaded, so the exe starts without it; the Steam worker extracts it to the data folder and loads it right
+before the first Steam API call. The UI process never loads it.
 
 To test the Steam worker on its own:
 
@@ -117,6 +120,7 @@ src-tauri/src/
   guide.rs            guide data; hero and language from tags, patch and role from titles
   cache.rs            list cache
   steam.rs            Steam / Dota 2 process checks, finding and starting Steam via the registry
+  steam_dll.rs        steam_api64.dll embedded in the exe, extracted and loaded before the first Steam call
   i18n.rs             language of backend messages (tr! macro), follows the UI
 docs/                 test notes (Chinese)
 scripts/package-portable.ps1   portable build script
@@ -126,5 +130,5 @@ scripts/package-portable.ps1   portable build script
 
 [MIT](LICENSE) © Timothy
 
-The `steam_api64.dll` shipped in the portable build is the Valve Steamworks SDK runtime. It isn't part of this project
+The `steam_api64.dll` embedded in the exe is the Valve Steamworks SDK runtime. It isn't part of this project
 and isn't covered by the MIT license.

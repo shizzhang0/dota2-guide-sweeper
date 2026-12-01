@@ -59,6 +59,12 @@ pub fn run() -> i32 {
         }
     };
 
+    // steam_api64.dll 编在 exe 里，第一次调用 Steam API 前先解压并加载
+    if let Err(message) = crate::steam_dll::ensure_loaded() {
+        emit(&Event::Error { message });
+        return 1;
+    }
+
     let client = match Client::init_app(DOTA2_APP_ID) {
         Ok(c) => c,
         Err(e) => {
