@@ -109,8 +109,6 @@
   /** 清理范围里的指南（还没按关键词过滤） */
   const candidates = $derived(guides.filter((g) => inVersions(g, versions)))
   const shown = $derived(candidates.filter((g) => matchesKeyword(g, keyword)))
-  const shownIds = $derived(new Set(shown.map((g) => g.id)))
-  const selectedHidden = $derived([...selected].filter((id) => !shownIds.has(id)).length)
   const emptyText = $derived(
     keyword.trim()
       ? '没搜到相关的指南'
@@ -334,16 +332,10 @@
 
         <div class="actionbar" class:active={selected.size > 0}>
           <div class="summary">
-            <!-- 列表条数放这里，和已选条数挨着 -->
             {#if selected.size === 0}
-              {#if keyword.trim()}
-                搜到 <strong class="num">{shown.length}</strong> 条<span class="muted">（共 {candidates.length} 条）</span>
-              {:else}
-                共 <strong class="num">{candidates.length}</strong> 条
-              {/if}
+              共 <strong class="num">{shown.length}</strong> 条
             {:else}
-              已选 <strong class="num">{selected.size}</strong> 条<span class="muted"> / 共 {candidates.length} 条</span>
-              {#if selectedHidden > 0}<span class="muted">· 其中 {selectedHidden} 条被搜索隐藏了</span>{/if}
+              已选 <strong class="num">{selected.size}</strong> 条
             {/if}
           </div>
           <div class="actions">
