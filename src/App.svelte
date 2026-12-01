@@ -4,7 +4,7 @@
   import GuideTable from './lib/GuideTable.svelte'
   import Modal from './lib/Modal.svelte'
   import SteamDialog from './lib/SteamDialog.svelte'
-  import VersionPicker from './lib/VersionPicker.svelte'
+  import VersionFilter from './lib/VersionFilter.svelte'
   import {
     isDotaRunning,
     isSteamRunning,
@@ -14,7 +14,7 @@
     resubscribe,
     unsubscribe,
   } from './lib/api'
-  import { defaultCutoff, inRange, matchesKeyword, patchMajors, type Range } from './lib/filters'
+  import { defaultCutoff, inRange, matchesKeyword, type Range } from './lib/filters'
   import { formatAgo, formatDuration } from './lib/format'
   import logo from '../src-tauri/icons/icon.svg'
   import type { BatchOutcome, CacheFile, Guide, Progress } from './lib/types'
@@ -111,19 +111,11 @@
   const shown = $derived(candidates.filter((g) => matchesKeyword(g, keyword)))
   const shownIds = $derived(new Set(shown.map((g) => g.id)))
   const selectedHidden = $derived([...selected].filter((id) => !shownIds.has(id)).length)
-  const hasVersions = $derived(patchMajors(guides).length > 0)
-
-  const rangeText = $derived.by(() => {
-    const parts: string[] = []
-    if (range.cutoff) parts.push(`${range.cutoff} 及更早`)
-    if (range.includeUnknown) parts.push('无版本')
-    return parts.join(' + ')
-  })
   const emptyText = $derived(
     keyword.trim()
       ? '没有匹配这个关键词的指南'
       : range.cutoff === null && !range.includeUnknown
-        ? '点上面的柱子，选出要清理的版本'
+        ? '在左上角选要清理的版本'
         : '这个范围里没有指南',
   )
 
@@ -315,17 +307,19 @@
 
   {#if cache && guides.length > 0}
     <div class="body" inert={busy !== null}>
-      <VersionPicker {guides} cutoff={range.cutoff} includeUnknown={range.includeUnknown} onChange={setRange} />
-
       <section class="list">
         <div class="toolbar">
-          {#if rangeText}
-            <span class="count num">{candidates.length}</span>
-            <span class="of">条 · {rangeText}</span>
-          {:else}
-            <span class="of">{hasVersions ? '还没选要清理的版本' : '点上面的“无版本”柱子，把标题里没有版本号的列出来'}</span>
-          {/if}
+          <VersionFilter
+            {guides}
+            cutoff={range.cutoff}
+            includeUnknown={range.includeUnknown}
+            isDefault={chosenRange === null}
+            onChange={setRange}
+          />
           <div class="grow"></div>
+          {#if keyword.trim()}
+            <span class="of">搜到 <span class="num">{shown.length}</span> / {candidates.length} 条</span>
+          {/if}
           <input type="search" class="search" placeholder="在列表里搜标题、作者、英雄" aria-label="搜索" bind:value={keyword} />
           <!-- 打开时和每次操作后都会自动刷新；这里给工具开着时在别处改了订阅的情况用 -->
           <button type="button" class="refresh" onclick={refresh} disabled={busy !== null} title="重新从 Steam 读取订阅列表">
@@ -544,12 +538,11 @@
 
   .toolbar {
     display: flex;
-    align-items: baseline;
-    gap: 8px;
+    align-items: center;
+    gap: 10px;
     min-height: 54px;
     padding: 14px 0 10px;
   }
-  .count { font-size: 24px; font-weight: 600; line-height: 1; }
   .of { color: var(--muted); white-space: nowrap; }
   .search { width: 280px; flex-shrink: 0; align-self: center; }
 
