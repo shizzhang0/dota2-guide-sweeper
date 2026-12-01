@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { SvelteSet } from 'svelte/reactivity'
-  import BackupsDialog from './lib/BackupsDialog.svelte'
   import GuideTable from './lib/GuideTable.svelte'
   import Modal from './lib/Modal.svelte'
   import SteamDialog from './lib/SteamDialog.svelte'
@@ -16,7 +15,7 @@
     unsubscribe,
   } from './lib/api'
   import { defaultCutoff, inRange, matchesKeyword, patchMajors, type Range } from './lib/filters'
-  import { formatAgo, formatDateTime, formatDuration } from './lib/format'
+  import { formatAgo, formatDuration } from './lib/format'
   import logo from '../src-tauri/icons/icon.svg'
   import type { BatchOutcome, CacheFile, Guide, Progress } from './lib/types'
 
@@ -36,9 +35,16 @@
 
   /** 确认框：要取消的指南 */
   let confirm = $state<{ guides: Guide[]; dotaRunning: boolean } | null>(null)
-  /** 结果报告。guides 是操作前的快照，用来显示已经不在列表里的标题 */
-  let report = $state<{ kind: 'unsubscribe' | 'subscribe'; outcome: BatchOutcome; guides: Map<number, Guide> } | null>(null)
-  let showBackups = $state(false)
+  /**
+   * 结果报告。guides 是操作前的快照，用来显示已经不在列表里的标题；
+   * account 是操作时列表所属账号，“撤销本次”时用来确认没换账号
+   */
+  let report = $state<{
+    kind: 'unsubscribe' | 'subscribe'
+    outcome: BatchOutcome
+    guides: Map<number, Guide>
+    account: string | null
+  } | null>(null)
   /**
    * Steam 没就绪时弹出的对话框：只能“启动 Steam”或“退出”，就绪后 resolve、继续原来的操作。
    * label 是原来要做的操作；null 表示刚打开软件。
@@ -99,7 +105,6 @@
   }
 
   const guides = $derived(cache?.guides ?? [])
-  const subscribedIds = $derived(new Set(guides.map((g) => g.id)))
   const range = $derived<Range>(chosenRange ?? { cutoff: defaultCutoff(guides).cutoff, includeUnknown: false })
   /** 清理范围里的指南（还没按关键词过滤） */
   const candidates = $derived(guides.filter((g) => inRange(g, range)))
@@ -184,20 +189,20 @@
     if (!confirm) return
     const targets = confirm.guides
     confirm = null
+    const account = cache?.account?.steamId ?? null
     const outcome = await runSteam('unsubscribe', () => unsubscribe(targets.map((g) => g.id), onProgress))
     if (!outcome) return
     applyCache(outcome.cache)
-    report = { kind: 'unsubscribe', outcome, guides: new Map(targets.map((g) => [g.id, g])) }
+    report = { kind: 'unsubscribe', outcome, guides: new Map(targets.map((g) => [g.id, g])), account }
   }
 
   async function doResubscribe(targets: Guide[], account: string | null) {
     report = null
-    showBackups = false
     await ensureSteam(`重新订阅 ${targets.length} 条`)
     const outcome = await runSteam('subscribe', () => resubscribe(targets.map((g) => g.id), account, onProgress))
     if (!outcome) return
     applyCache(outcome.cache)
-    report = { kind: 'subscribe', outcome, guides: new Map(targets.map((g) => [g.id, g])) }
+    report = { kind: 'subscribe', outcome, guides: new Map(targets.map((g) => [g.id, g])), account }
   }
 
   /** 撤销刚才那次取消：把成功取消的重新订阅回来 */
@@ -205,7 +210,7 @@
     if (!report) return
     const r = report
     const targets = r.outcome.results.filter((x) => x.ok).map((x) => r.guides.get(x.id)!).filter(Boolean)
-    doResubscribe(targets, r.outcome.backup?.account?.steamId ?? null)
+    doResubscribe(targets, r.account)
   }
 
   async function open(id: number) {
@@ -251,7 +256,6 @@
       </div>
     {/if}
     <div class="grow"></div>
-    <button type="button" onclick={() => (showBackups = true)} disabled={busy !== null}>备份与恢复</button>
     <button class="primary" type="button" onclick={refresh} disabled={busy !== null}>
       {busy === 'refresh' ? '正在刷新…' : '刷新列表'}
     </button>
@@ -301,7 +305,7 @@
         <div class="actionbar" class:active={selected.size > 0}>
           <div class="summary">
             {#if selected.size === 0}
-              <span class="muted">勾选要取消订阅的指南：表头的勾选框可以全选，按住 Shift 可以连选。取消前会自动备份，删错了可以恢复。</span>
+              <span class="muted">勾选要取消订阅的指南：表头的勾选框可以全选，按住 Shift 可以连选。</span>
             {:else}
               已选 <strong class="num">{selected.size}</strong> 条
               {#if selectedHidden > 0}<span class="muted">· 其中 {selectedHidden} 条被搜索隐藏了</span>{/if}
@@ -348,7 +352,7 @@
       {/each}
       {#if c.guides.length > 8}<li class="muted">…等共 {c.guides.length} 条</li>{/if}
     </ul>
-    <p>取消前会自动备份，可以在“备份与恢复”里随时撤销。</p>
+    <p>做完后，在结果里可以“撤销本次”；关掉结果就不能撤销了。</p>
     <p class="muted">
       预计需要{formatDuration(c.guides.length * 0.35 + 6)}。期间工具会连着 Steam，这时无法启动 Dota 2。
     </p>
@@ -388,9 +392,6 @@
       </ul>
       <p class="muted">失败的仍在订阅里，可以稍后重新选中再试。</p>
     {/if}
-    {#if r.outcome.backup}
-      <p class="muted">备份已保存：{formatDateTime(r.outcome.backup.createdAt)}（{r.outcome.backup.count} 条）</p>
-    {/if}
     {#if r.outcome.refreshError}
       <p class="warn">操作后刷新列表失败（{r.outcome.refreshError}），列表是根据结果推算的，建议稍后手动刷新。</p>
     {/if}
@@ -412,14 +413,6 @@
   />
 {/if}
 
-{#if showBackups}
-  <BackupsDialog
-    {subscribedIds}
-    currentAccount={cache?.account ?? null}
-    onRestore={doResubscribe}
-    onClose={() => (showBackups = false)}
-  />
-{/if}
 
 <style>
   main {

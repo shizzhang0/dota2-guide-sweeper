@@ -102,7 +102,7 @@ fn current_account(client: &Client) -> Account {
     }
 }
 
-/// 列表（或备份）属于另一个账号时拒绝执行，避免对着别的账号的订阅操作
+/// 列表属于另一个账号时拒绝执行，避免对着别的账号的订阅操作
 fn check_account(client: &Client, expected: Option<&str>) -> Result<(), String> {
     let current = current_account(client);
     match expected {

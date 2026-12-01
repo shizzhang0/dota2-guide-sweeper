@@ -1,7 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { guideUrl } from './format'
-import type { Account, BackupFile, BackupInfo, BatchOutcome, CacheFile, Progress } from './types'
+import type { Account, BatchOutcome, CacheFile, Progress } from './types'
 
 /**
  * 在浏览器里直接打开 Vite 开发服务器时（没有 Tauri 后端），
@@ -30,7 +30,7 @@ export async function refreshList(onProgress: (p: Progress) => void): Promise<Ca
   return withProgress(onProgress, () => invoke<CacheFile>('refresh_list'))
 }
 
-/** 批量取消订阅：后端会先写备份，做完后重新拉列表核对 */
+/** 批量取消订阅：做完后后端会重新拉列表核对 */
 export async function unsubscribe(ids: number[], onProgress: (p: Progress) => void): Promise<BatchOutcome> {
   if (useMock) return (await mock()).mockBatch(ids, false, onProgress)
   return withProgress(onProgress, () => invoke<BatchOutcome>('unsubscribe', { ids }))
@@ -47,16 +47,6 @@ export async function resubscribe(
 ): Promise<BatchOutcome> {
   if (useMock) return (await mock()).mockBatch(ids, true, onProgress)
   return withProgress(onProgress, () => invoke<BatchOutcome>('resubscribe', { ids, account }))
-}
-
-export async function listBackups(): Promise<BackupInfo[]> {
-  if (useMock) return (await mock()).mockListBackups()
-  return invoke<BackupInfo[]>('list_backups')
-}
-
-export async function loadBackup(name: string): Promise<BackupFile> {
-  if (useMock) return (await mock()).mockLoadBackup(name)
-  return invoke<BackupFile>('load_backup', { name })
 }
 
 export async function isDotaRunning(): Promise<boolean> {

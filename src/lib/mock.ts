@@ -1,5 +1,5 @@
 // 浏览器预览用的假数据，不会打包进 Tauri 运行路径（api.ts 里按需动态加载）
-import type { BackupFile, BackupInfo, BatchOutcome, CacheFile, Guide, ItemResult, Progress } from './types'
+import type { BatchOutcome, CacheFile, Guide, ItemResult, Progress } from './types'
 
 const HEROES = ['Lion', 'Pudge', 'Ogre Magi', 'Bloodseeker', 'Dark Willow', 'Earthshaker', 'Silencer', 'Windranger', 'Zeus', 'Medusa', 'Anti-Mage']
 const LANGS = ['english', 'russian', 'schinese', 'english', 'russian', 'ukrainian']
@@ -39,7 +39,6 @@ function fakeGuides(n: number): Guide[] {
 const ALL = fakeGuides(120)
 const subscribed = new Set(ALL.map((g) => g.id))
 let fetchedAt = nowSec() - 3600
-const backups: BackupFile[] = []
 
 const ACCOUNT = { steamId: '76561198000000001', name: '示例账号' }
 const snapshot = (): CacheFile => ({ fetchedAt, account: ACCOUNT, guides: ALL.filter((g) => subscribed.has(g.id)) })
@@ -65,12 +64,6 @@ export async function mockRefresh(onProgress: (p: Progress) => void): Promise<Ca
 /** 模拟批量操作：每 13 条里有 1 条失败，方便看失败的展示 */
 export async function mockBatch(ids: number[], subscribe: boolean, onProgress: (p: Progress) => void): Promise<BatchOutcome> {
   const targets = subscribe ? ids : ids.filter((id) => subscribed.has(id))
-  let backup: BackupInfo | null = null
-  if (!subscribe) {
-    const createdAt = nowSec()
-    backups.unshift({ version: 1, createdAt, account: ACCOUNT, guides: ALL.filter((g) => targets.includes(g.id)) })
-    backup = { name: `backup-${createdAt}.json`, createdAt, count: targets.length, account: ACCOUNT }
-  }
   const stage = subscribe ? 'subscribe' : 'unsubscribe'
   const results: ItemResult[] = []
   for (const [i, id] of targets.entries()) {
@@ -83,26 +76,10 @@ export async function mockBatch(ids: number[], subscribe: boolean, onProgress: (
   await mockRefresh(onProgress)
   return {
     results,
-    backup,
     cache: snapshot(),
     refreshError: null,
     aborted: null,
   }
-}
-
-export async function mockListBackups(): Promise<BackupInfo[]> {
-  return backups.map((b) => ({
-    name: `backup-${b.createdAt}.json`,
-    createdAt: b.createdAt,
-    count: b.guides.length,
-    account: b.account,
-  }))
-}
-
-export async function mockLoadBackup(name: string): Promise<BackupFile> {
-  const b = backups.find((x) => `backup-${x.createdAt}.json` === name)
-  if (!b) throw new Error(`找不到备份 ${name}`)
-  return b
 }
 
 // 假的 Steam：一开始没运行，“启动”后 2 秒进程出现，再过 3 秒登录就绪。

@@ -36,13 +36,13 @@
    默认除最新版本外都列出；最新版本刚出（还只到 a，比如 7.42a）时，上一个版本也先保留。
    标题里没有版本号的默认不列，需要的话点最左边的"无版本"柱子。
 3. 勾选要取消订阅的。表头的勾选框可以全选，再去掉想留的；按住 Shift 可以连选。
-4. 点"取消订阅"。取消前会自动备份，误删了可以在"备份与恢复"里重新订阅。
+4. 点"取消订阅"。做完后的结果里可以"撤销本次"（把刚取消的重新订阅回来）；关掉结果后就不能撤销了。
 
 - 需要 Windows 10/11（自带 WebView2）。`steam_api64.dll` 必须和 exe 放在同一个文件夹。
 - 程序没有付费签名，第一次运行时 Windows 可能提示"已保护你的电脑"，点"更多信息" → "仍要运行"。
 - 同一时间只能开一个窗口，再次打开会切回已有的窗口。
 - 刷新、取消订阅的那几秒到几分钟里，工具连着 Steam，这时启动不了 Dota 2；做完就不影响了。
-- 缓存和备份存在 `%APPDATA%\io.github.shizzhang0.dota2-guide-sweeper\`。
+- 缓存存在 `%APPDATA%\io.github.shizzhang0.dota2-guide-sweeper\`。
   不想用了，删掉程序文件夹和这个数据目录即可，不会在系统里留下别的东西。
 
 项目主页：<https://github.com/shizzhang0/dota2-guide-sweeper>
@@ -53,12 +53,11 @@
 - 界面进程**从不连接 Steam**。只有点"刷新列表"等操作时，才以 `--steam-worker` 参数启动同一个 exe 作为子进程，
   做完立刻退出。原因：程序连着 Steam 期间，Steam 会认为 Dota 2 在运行，此时启动不了 Dota 2。
 - 数据存在 `%APPDATA%\io.github.shizzhang0.dota2-guide-sweeper\`：
-  `cache.json` 是上次拉取的列表，`backups\` 下是每次批量取消前的备份（永久保留，不会自动删除），
-  可在"备份与恢复"里重新订阅。旧版本留下的 `whitelist.json` 已经不用了，可以删掉。
-- 批量取消的流程：写备份 → 逐条取消（失败自动重试 2 次）→ 重新拉列表核对每一条是否真的取消了。
+  `cache.json` 是上次拉取的列表。旧版本留下的 `backups\` 文件夹和 `whitelist.json` 已经不用了，可以删掉。
+- 批量取消的流程：逐条取消（失败自动重试 2 次）→ 重新拉列表核对每一条是否真的取消了。
   Steam 中途断开、或连续 3 条失败时会停下，剩下的不动。
-- 列表和备份都记着所属的 Steam 账号；当前登录的账号对不上时拒绝执行，防止切换账号后误操作。
-- 只做清理：订阅新指南请在游戏里操作。重新订阅只用来撤销误删。
+- 列表记着所属的 Steam 账号；当前登录的账号对不上时拒绝执行，防止切换账号后误操作。
+- 只做清理：订阅新指南请在游戏里操作。重新订阅只用来“撤销本次”。
 
 ## 开发
 
@@ -70,7 +69,7 @@ npm run tauri dev      # 启动桌面应用
 npm run dev            # 只启动前端；在浏览器里打开时自动使用假数据，方便调界面
 npm run check          # 前端类型检查
 npm test               # 前端单元测试（清理范围、标题解析、英雄名）
-cd src-tauri; cargo test   # 后端单元测试（标题解析、备份文件名）
+cd src-tauri; cargo test   # 后端单元测试（标题解析）
 npm run package        # 打包绿色版，产物在 release-portable\
 ```
 
@@ -88,7 +87,7 @@ npm run package        # 打包绿色版，产物在 release-portable\
 src/                前端（Svelte 5 + TypeScript）
   lib/heroes.ts     英雄英文名 → 官方中文名
   lib/filters.ts    清理范围、默认分界、Shift 连选的纯函数（有单元测试）
-  lib/VersionPicker.svelte / GuideTable.svelte / BackupsDialog.svelte / SteamDialog.svelte / Modal.svelte
+  lib/VersionPicker.svelte / GuideTable.svelte / SteamDialog.svelte / Modal.svelte
 src-tauri/src/
   main.rs           入口：根据 --steam-worker 决定是界面还是子进程
   worker.rs         Steam 子进程：连接 Steam、执行请求、输出事件
@@ -96,7 +95,6 @@ src-tauri/src/
   protocol.rs       两个进程之间的请求 / 事件定义
   guide.rs          指南数据结构，从标签解析英雄和语言、从标题解析版本和位置
   cache.rs          列表缓存
-  backup.rs         取消前的备份
   steam.rs          查 Steam / Dota 2 进程、从注册表找到并启动 Steam
 docs/               实测记录
 scripts/package-portable.ps1   绿色版打包脚本
