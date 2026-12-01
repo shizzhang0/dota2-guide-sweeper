@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { defaultVersions, NO_VERSION, patchMajors } from './filters'
+  import { NO_VERSION, patchMajors } from './filters'
   import type { Guide } from './types'
 
   let {
@@ -28,19 +28,6 @@
     ...majors,
     ...(unknownCount > 0 ? [{ value: NO_VERSION, count: unknownCount }] : []),
   ])
-  const def = $derived(defaultVersions(guides))
-
-  /** 最新版本已经出到哪个小版本了，比如 "7.42a" */
-  const newestPatch = $derived.by(() => {
-    if (!newest) return null
-    const letters = guides
-      .map((g) => g.patch?.match(/^(\d+\.\d+)([a-z]?)$/))
-      .filter((m): m is RegExpMatchArray => !!m && m[1] === newest)
-      .map((m) => m[2])
-    const top = letters.sort().at(-1)
-    return top ? `${newest}${top}` : newest
-  })
-  const previous = $derived(majors[1]?.value ?? null)
 
   /** 按钮上的摘要：选了从最旧开始连着的几个版本就写“x 及更早”，否则列出来，太多就写个数 */
   const summary = $derived.by(() => {
@@ -77,7 +64,6 @@
 <svelte:window onpointerdown={onWindowPointer} onkeydown={onKey} />
 
 <div class="vfilter" bind:this={root}>
-  <span class="lbl">清理</span>
   <div class="dropdown">
     <button
       type="button"
@@ -90,7 +76,7 @@
       {#if summary}
         <span class="sum">{summary}</span>
       {:else}
-        <span class="sum">选择版本</span>
+        <span class="sum">选几个版本</span>
       {/if}
       <svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" /></svg>
     </button>
@@ -101,7 +87,7 @@
           <label class="opt">
             <input type="checkbox" checked={versions.has(o.value)} onchange={() => toggle(o.value)} />
             {#if o.value === NO_VERSION}
-              <span class="v none" title="标题里没有版本号、没法按版本判断的指南">无版本</span>
+              <span class="v none">无版本</span>
             {:else}
               <span class="v num">{o.value}</span>
               {#if o.value === newest}<span class="tag">最新</span>{/if}
@@ -117,9 +103,6 @@
       </div>
     {/if}
   </div>
-  {#if isDefault && def.keptPrevious && previous}
-    <span class="note">{newest} 刚出（只到 {newestPatch}），{previous} 也先保留</span>
-  {/if}
 </div>
 
 <style>
@@ -129,7 +112,6 @@
     gap: 8px;
     min-width: 0;
   }
-  .lbl { color: var(--muted); white-space: nowrap; }
   .dropdown { position: relative; flex-shrink: 0; }
   .trigger {
     display: inline-flex;
@@ -193,13 +175,5 @@
     margin-top: 4px;
     padding: 6px 10px 4px;
     border-top: 1px solid var(--line);
-  }
-  .note {
-    overflow: hidden;
-    margin-left: 8px;
-    color: var(--faint);
-    font-size: 13px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>

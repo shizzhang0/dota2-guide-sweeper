@@ -113,10 +113,10 @@
   const selectedHidden = $derived([...selected].filter((id) => !shownIds.has(id)).length)
   const emptyText = $derived(
     keyword.trim()
-      ? '没有匹配这个关键词的指南'
+      ? '没搜到相关的指南'
       : versions.size === 0
-        ? '在左上角选要清理的版本'
-        : '这个范围里没有指南',
+        ? '先在左上角选版本'
+        : '这些版本下没有指南',
   )
 
   /** 换清理范围（null 表示恢复默认）：范围外的不再算选中 */
@@ -316,9 +316,9 @@
             onChange={setVersions}
           />
           <div class="grow"></div>
-          <input type="search" class="search" placeholder="在列表里搜标题、作者、英雄" aria-label="搜索" bind:value={keyword} />
+          <input type="search" class="search" placeholder="搜标题、作者或英雄" aria-label="搜索" bind:value={keyword} />
           <!-- 打开时和每次操作后都会自动刷新；这里给工具开着时在别处改了订阅的情况用 -->
-          <button type="button" class="refresh" onclick={refresh} disabled={busy !== null} title="重新从 Steam 读取订阅列表">
+          <button type="button" class="refresh" onclick={refresh} disabled={busy !== null} title="重新从 Steam 拉一遍订阅">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" /></svg>
             {busy === 'refresh' ? '正在刷新…' : '刷新'}
           </button>
@@ -341,7 +341,6 @@
               {:else}
                 共 <strong class="num">{candidates.length}</strong> 条
               {/if}
-              <span class="muted">· 勾选要取消订阅的：表头的勾选框可以全选，按住 Shift 可以连选。</span>
             {:else}
               已选 <strong class="num">{selected.size}</strong> 条<span class="muted"> / 共 {candidates.length} 条</span>
               {#if selectedHidden > 0}<span class="muted">· 其中 {selectedHidden} 条被搜索隐藏了</span>{/if}
@@ -349,7 +348,7 @@
           </div>
           <div class="actions">
             {#if selected.size > 0}
-              <button type="button" onclick={() => selected.clear()} disabled={busy !== null}>清空</button>
+              <button type="button" onclick={() => selected.clear()} disabled={busy !== null}>全不选</button>
             {/if}
             <button type="button" class="danger" onclick={askUnsubscribe} disabled={busy !== null || selected.size === 0}>
               取消订阅{selected.size > 0 ? ` ${selected.size} 条` : ''}
