@@ -3,6 +3,7 @@ pub mod guide;
 pub mod i18n;
 pub mod protocol;
 mod steam;
+mod steam_dll;
 pub mod worker;
 mod worker_client;
 

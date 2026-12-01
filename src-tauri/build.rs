@@ -2,15 +2,17 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() {
-    copy_steam_dll();
+    embed_steam_dll();
     tauri_build::build()
 }
 
-/// steamworks-sys 只把 steam_api64.dll 复制到它自己的 OUT_DIR，
-/// 而 exe 运行时需要 dll 就在旁边（隐式链接，启动即加载）。
-/// 这里通过 `cargo metadata` 找到 steamworks-sys 的源码目录，
-/// 把 SDK 自带的 dll 复制到 target/<profile>/ 下。
-fn copy_steam_dll() {
+/// 单 exe：steam_api64.dll 编进 exe 里（见 src/steam_dll.rs），不再放在 exe 旁边。
+///
+/// - 通过 `cargo metadata` 找到 steamworks-sys 源码里 SDK 自带的 dll，
+///   把路径通过环境变量 `STEAM_API_DLL` 交给 `include_bytes!`。
+/// - 链接时让 Windows 延迟加载这个 dll（/DELAYLOAD）：exe 启动时不找它，
+///   等 Steam 子进程第一次调用 Steam API 时才加载，那时 dll 已经被解压出来了。
+fn embed_steam_dll() {
     let target = std::env::var("TARGET").unwrap();
     if !target.contains("windows") {
         return;
@@ -40,11 +42,11 @@ fn copy_steam_dll() {
         .unwrap()
         .join("lib/steam/redistributable_bin/win64/steam_api64.dll");
 
-    // OUT_DIR = target/<profile>/build/<crate>-<hash>/out，往上三级就是 target/<profile>/
-    let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let profile_dir = out_dir.ancestors().nth(3).unwrap();
-    std::fs::copy(&dll, profile_dir.join("steam_api64.dll"))
-        .unwrap_or_else(|e| panic!("复制 {} 失败：{e}", dll.display()));
+    assert!(dll.exists(), "找不到 {}", dll.display());
 
+    println!("cargo:rustc-env=STEAM_API_DLL={}", dll.display());
+    println!("cargo:rustc-link-arg=/DELAYLOAD:steam_api64.dll");
+    // 延迟加载需要 MSVC 自带的 delayimp.lib
+    println!("cargo:rustc-link-arg=delayimp.lib");
     println!("cargo:rerun-if-changed={}", dll.display());
 }

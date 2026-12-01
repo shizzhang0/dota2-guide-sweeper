@@ -46,7 +46,7 @@ Steam 网页上只能一条条取消订阅指南。几个大版本过去，订�
 3. 勾选要取消订阅的。表头的勾选框可以全选，再去掉想留的；按住 Shift 可以连选。
 4. 点"取消订阅"。做完后的结果里可以"撤销本次"（把刚取消的重新订阅回来）；关掉结果后就不能撤销了。
 
-- 需要 Windows 10/11（自带 WebView2）。`steam_api64.dll` 必须和 exe 放在同一个文件夹。
+- 需要 Windows 10/11（自带 WebView2）。只有一个 exe，旁边不需要放别的文件。
 - 程序没有付费签名，第一次运行时 Windows 可能提示"已保护你的电脑"，点"更多信息" → "仍要运行"。
 - 界面有中文和英文，默认跟随系统语言，右上角可以切换。
 - 同一时间只能开一个窗口，再次打开会切回已有的窗口。
@@ -62,7 +62,7 @@ Steam 网页上只能一条条取消订阅指南。几个大版本过去，订�
 - 界面进程**从不连接 Steam**。只有刷新列表、取消订阅这些操作时，才以 `--steam-worker` 参数启动同一个 exe 作为子进程，
   做完立刻退出。原因：程序连着 Steam 期间，Steam 会认为 Dota 2 在运行，此时启动不了 Dota 2。
 - 数据存在 `%APPDATA%\io.github.shizzhang0.dota2-guide-sweeper\`：
-  `cache.json` 是上次拉取的列表。旧版本留下的 `backups\` 文件夹和 `whitelist.json` 已经不用了，可以删掉。
+  `cache.json` 是上次拉取的列表，`steam_api64.dll` 是第一次连 Steam 时从 exe 里解压出来的。旧版本留下的 `backups\` 文件夹和 `whitelist.json` 已经不用了，可以删掉。
 - 批量取消的流程：逐条取消（失败自动重试 2 次）→ 重新拉列表核对每一条是否真的取消了。
   Steam 中途断开、或连续 3 条失败时会停下，剩下的不动。
 - 列表记着所属的 Steam 账号；当前登录的账号对不上时拒绝执行，防止切换账号后误操作。
@@ -82,7 +82,8 @@ cd src-tauri; cargo test   # 后端单元测试（标题解析、提示文字的
 npm run package        # 打包绿色版，产物在 release-portable\
 ```
 
-`steam_api64.dll` 由 `src-tauri/build.rs` 在构建时自动复制到 exe 旁边。
+`steam_api64.dll` 编在 exe 里（`src-tauri/build.rs` 找到它，`src-tauri/src/steam_dll.rs` 负责解压）。
+它是延迟加载的，exe 启动时不需要它；Steam 子进程第一次调用 Steam API 前，把它解压到数据目录再加载。界面进程从不加载它。
 
 单独测试 Steam 子进程：
 
@@ -106,6 +107,7 @@ src-tauri/src/
   guide.rs          指南数据结构，从标签解析英雄和语言、从标题解析版本和位置
   cache.rs          列表缓存
   steam.rs          查 Steam / Dota 2 进程、从注册表找到并启动 Steam
+  steam_dll.rs      编进 exe 的 steam_api64.dll：第一次连 Steam 前解压并加载
   i18n.rs           后端提示文字的语言（tr! 宏），跟着界面切换
 docs/               实测记录
 scripts/package-portable.ps1   绿色版打包脚本
@@ -115,4 +117,4 @@ scripts/package-portable.ps1   绿色版打包脚本
 
 [MIT](LICENSE) © Timothy
 
-绿色版里附带的 `steam_api64.dll` 是 Valve Steamworks SDK 的运行库，不属于本项目，不适用 MIT 许可。
+exe 里附带的 `steam_api64.dll` 是 Valve Steamworks SDK 的运行库，不属于本项目，不适用 MIT 许可。
