@@ -4,7 +4,7 @@
   import GuideTable from './lib/GuideTable.svelte'
   import Modal from './lib/Modal.svelte'
   import SteamDialog from './lib/SteamDialog.svelte'
-  import VersionPicker from './lib/VersionPicker.svelte'
+  import VersionFilter from './lib/VersionFilter.svelte'
   import {
     isDotaRunning,
     isSteamRunning,
@@ -14,7 +14,7 @@
     resubscribe,
     unsubscribe,
   } from './lib/api'
-  import { defaultCutoff, inRange, matchesKeyword, patchMajors, type Range } from './lib/filters'
+  import { defaultVersions, inVersions, matchesKeyword } from './lib/filters'
   import { formatAgo, formatDuration } from './lib/format'
   import logo from '../src-tauri/icons/icon.svg'
   import type { BatchOutcome, CacheFile, Guide, Progress } from './lib/types'
@@ -28,8 +28,8 @@
   // 让“x 分钟前”“x 个月前”定时刷新
   let now = $state(Date.now() / 1000)
 
-  /** 用户选的清理范围；null 表示用默认的（见 defaultCutoff） */
-  let chosenRange = $state<Range | null>(null)
+  /** 用户选的要清理的版本；null 表示用默认的（见 defaultVersions） */
+  let chosenVersions = $state<string[] | null>(null)
   let keyword = $state('')
   const selected = new SvelteSet<number>()
 
@@ -105,34 +105,24 @@
   }
 
   const guides = $derived(cache?.guides ?? [])
-  const range = $derived<Range>(chosenRange ?? { cutoff: defaultCutoff(guides).cutoff, includeUnknown: false })
+  const versions = $derived(new Set(chosenVersions ?? defaultVersions(guides).versions))
   /** 清理范围里的指南（还没按关键词过滤） */
-  const candidates = $derived(guides.filter((g) => inRange(g, range)))
+  const candidates = $derived(guides.filter((g) => inVersions(g, versions)))
   const shown = $derived(candidates.filter((g) => matchesKeyword(g, keyword)))
-  const shownIds = $derived(new Set(shown.map((g) => g.id)))
-  const selectedHidden = $derived([...selected].filter((id) => !shownIds.has(id)).length)
-  const hasVersions = $derived(patchMajors(guides).length > 0)
-
-  const rangeText = $derived.by(() => {
-    const parts: string[] = []
-    if (range.cutoff) parts.push(`${range.cutoff} 及更早`)
-    if (range.includeUnknown) parts.push('无版本')
-    return parts.join(' + ')
-  })
   const emptyText = $derived(
     keyword.trim()
-      ? '没有匹配这个关键词的指南'
-      : range.cutoff === null && !range.includeUnknown
-        ? '点上面的柱子，选出要清理的版本'
-        : '这个范围里没有指南',
+      ? '没搜到相关的指南'
+      : versions.size === 0
+        ? '先在左上角选版本'
+        : '这些版本下没有指南',
   )
 
-  /** 换清理范围：范围外的不再算选中 */
-  function setRange(cutoff: string | null, includeUnknown: boolean) {
-    chosenRange = { cutoff, includeUnknown }
+  /** 换清理范围（null 表示恢复默认）：范围外的不再算选中 */
+  function setVersions(next: string[] | null) {
+    chosenVersions = next
     for (const id of [...selected]) {
       const g = guides.find((x) => x.id === id)
-      if (!g || !inRange(g, chosenRange)) selected.delete(id)
+      if (!g || !inVersions(g, versions)) selected.delete(id)
     }
   }
 
@@ -315,20 +305,18 @@
 
   {#if cache && guides.length > 0}
     <div class="body" inert={busy !== null}>
-      <VersionPicker {guides} cutoff={range.cutoff} includeUnknown={range.includeUnknown} onChange={setRange} />
-
       <section class="list">
         <div class="toolbar">
-          {#if rangeText}
-            <span class="count num">{candidates.length}</span>
-            <span class="of">条 · {rangeText}</span>
-          {:else}
-            <span class="of">{hasVersions ? '还没选要清理的版本' : '点上面的“无版本”柱子，把标题里没有版本号的列出来'}</span>
-          {/if}
+          <VersionFilter
+            {guides}
+            {versions}
+            isDefault={chosenVersions === null}
+            onChange={setVersions}
+          />
           <div class="grow"></div>
-          <input type="search" class="search" placeholder="在列表里搜标题、作者、英雄" aria-label="搜索" bind:value={keyword} />
+          <input type="search" class="search" placeholder="搜标题、作者或英雄" aria-label="搜索" bind:value={keyword} />
           <!-- 打开时和每次操作后都会自动刷新；这里给工具开着时在别处改了订阅的情况用 -->
-          <button type="button" class="refresh" onclick={refresh} disabled={busy !== null} title="重新从 Steam 读取订阅列表">
+          <button type="button" class="refresh" onclick={refresh} disabled={busy !== null} title="重新从 Steam 拉一遍订阅">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" /></svg>
             {busy === 'refresh' ? '正在刷新…' : '刷新'}
           </button>
@@ -345,15 +333,14 @@
         <div class="actionbar" class:active={selected.size > 0}>
           <div class="summary">
             {#if selected.size === 0}
-              <span class="muted">勾选要取消订阅的指南：表头的勾选框可以全选，按住 Shift 可以连选。</span>
+              共 <strong class="num">{shown.length}</strong> 条
             {:else}
               已选 <strong class="num">{selected.size}</strong> 条
-              {#if selectedHidden > 0}<span class="muted">· 其中 {selectedHidden} 条被搜索隐藏了</span>{/if}
             {/if}
           </div>
           <div class="actions">
             {#if selected.size > 0}
-              <button type="button" onclick={() => selected.clear()} disabled={busy !== null}>清空</button>
+              <button type="button" onclick={() => selected.clear()} disabled={busy !== null}>全不选</button>
             {/if}
             <button type="button" class="danger" onclick={askUnsubscribe} disabled={busy !== null || selected.size === 0}>
               取消订阅{selected.size > 0 ? ` ${selected.size} 条` : ''}
@@ -544,13 +531,11 @@
 
   .toolbar {
     display: flex;
-    align-items: baseline;
-    gap: 8px;
+    align-items: center;
+    gap: 10px;
     min-height: 54px;
     padding: 14px 0 10px;
   }
-  .count { font-size: 24px; font-weight: 600; line-height: 1; }
-  .of { color: var(--muted); white-space: nowrap; }
   .search { width: 280px; flex-shrink: 0; align-self: center; }
 
   .actionbar {

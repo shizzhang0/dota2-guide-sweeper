@@ -1,16 +1,6 @@
 import { heroName } from './heroes'
 import type { Guide } from './types'
 
-/**
- * 清理范围：标题里的大版本不新于 cutoff 的指南（如 "7.40" 表示 7.40 及更早）。
- * 标题里没有版本号的没法按版本判断，只有 includeUnknown 时才算进来。
- */
-export interface Range {
-  /** null 表示不按版本清理（比如所有指南都是最新版本） */
-  cutoff: string | null
-  includeUnknown: boolean
-}
-
 /** "7.42a" → "7.42" */
 export function patchMajor(patch: string | null): string | null {
   const m = patch?.match(/^(\d+)\.(\d+)/)
@@ -24,10 +14,17 @@ export function compareMajor(a: string, b: string): number {
   return a1 - b1 || a2 - b2
 }
 
-export function inRange(g: Guide, r: Range): boolean {
-  const major = patchMajor(g.patch)
-  if (!major) return r.includeUnknown
-  return r.cutoff !== null && compareMajor(major, r.cutoff) <= 0
+/** 标题里没有版本号的指南在版本筛选里的值 */
+export const NO_VERSION = 'none'
+
+/** 指南在版本筛选里的值：大版本号，没有版本号的是 NO_VERSION */
+export function versionKey(g: Guide): string {
+  return patchMajor(g.patch) ?? NO_VERSION
+}
+
+/** 清理范围：选中的版本（可多选，NO_VERSION 表示标题里没有版本号的） */
+export function inVersions(g: Guide, versions: ReadonlySet<string>): boolean {
+  return versions.has(versionKey(g))
 }
 
 /** 关键词在标题、作者、英雄（中英文名都行）里搜，不区分大小写；空关键词都算匹配 */
@@ -55,29 +52,27 @@ export function patchMajors(guides: readonly Guide[]): Facet[] {
     .sort((a, b) => compareMajor(b.value, a.value))
 }
 
-export interface DefaultCutoff {
-  cutoff: string | null
+export interface DefaultVersions {
+  /** 默认选中的版本，从新到旧 */
+  versions: string[]
   /** 最新版本还只有 a 小版本，所以上一个版本也先保留 */
   keptPrevious: boolean
 }
 
 /**
- * 默认的清理分界：除最新版本外都清理。
+ * 默认的清理范围：除最新版本外都清理，没有版本号的不清理。
  * 但大版本刚出时（最新版本还只出到 a，比如只有 7.42 / 7.42a），
  * 很多作者还没来得及更新，上一个版本的指南也先保留。
  */
-export function defaultCutoff(guides: readonly Guide[]): DefaultCutoff {
+export function defaultVersions(guides: readonly Guide[]): DefaultVersions {
   const majors = patchMajors(guides).map((m) => m.value)
-  if (majors.length < 2) return { cutoff: null, keptPrevious: false }
+  if (majors.length < 2) return { versions: [], keptPrevious: false }
   const newest = majors[0]
   const fresh = !guides.some((g) => {
     const m = g.patch?.match(/^(\d+\.\d+)([a-z])$/)
     return !!m && m[1] === newest && m[2] > 'a'
   })
-  if (fresh) {
-    return majors.length > 2 ? { cutoff: majors[2], keptPrevious: true } : { cutoff: null, keptPrevious: true }
-  }
-  return { cutoff: majors[1], keptPrevious: false }
+  return fresh ? { versions: majors.slice(2), keptPrevious: true } : { versions: majors.slice(1), keptPrevious: false }
 }
 
 /**
