@@ -58,7 +58,7 @@ const zh = {
   'dialog.error': '操作失败',
 
   'confirm.more': '…等共 {n} 条',
-  'confirm.undoNote': '做完后，在结果里可以“撤销本次”；关掉结果就不能撤销了。',
+  'confirm.undoNote': '做完后，在结果里可以“撤销”；关掉结果就不能撤销了。',
   'confirm.duration': '预计需要{d}。期间工具会连着 Steam，这时无法启动 Dota 2。',
   'confirm.dota': 'Dota 2 正在运行：取消后，游戏里的指南列表可能要重启游戏才会更新。',
   'confirm.cancel': '先不了',

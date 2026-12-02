@@ -52,7 +52,7 @@
   let confirm = $state<{ guides: Guide[]; dotaRunning: boolean } | null>(null)
   /**
    * 结果报告。guides 是操作前的快照，用来显示已经不在列表里的标题；
-   * account 是操作时列表所属账号，“撤销本次”时用来确认没换账号
+   * account 是操作时列表所属账号，“撤销”时用来确认没换账号
    */
   let report = $state<{
     kind: 'unsubscribe' | 'subscribe'
