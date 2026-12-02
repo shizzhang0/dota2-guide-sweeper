@@ -20,6 +20,18 @@
 
   let open = $state(false)
   let root: HTMLDivElement
+  let trigger: HTMLButtonElement
+  let menuTop = $state(0)
+  let menuLeft = $state(0)
+
+  function toggleOpen() {
+    if (!open) {
+      const r = trigger.getBoundingClientRect()
+      menuTop = r.bottom + 4
+      menuLeft = Math.max(8, r.right - 120)
+    }
+    open = !open
+  }
 
   /** 从新到旧，最上面是最新版本 */
   const groups = $derived(patchGroups(guides))
@@ -73,23 +85,27 @@
   }
 </script>
 
-<svelte:window onpointerdown={onWindowPointer} onkeydown={onKey} />
+<svelte:window onpointerdown={onWindowPointer} onkeydown={onKey} onresize={() => (open = false)} />
 
 <div class="vfilter" bind:this={root}>
   <div class="dropdown">
+    <!-- 在“版本”表头里的漏斗；改过默认范围时变成金色 -->
     <button
       type="button"
       class="trigger"
+      class:changed={!isDefault}
       aria-haspopup="true"
       aria-expanded={open}
-      onclick={() => (open = !open)}
+      aria-label={t(isDefault ? 'filter.button' : 'filter.buttonChanged')}
+      title={t(isDefault ? 'filter.button' : 'filter.buttonChanged')}
+      bind:this={trigger}
+      onclick={toggleOpen}
     >
-      <!-- 按钮上固定写“版本”，选了哪些看下拉框里的勾 -->
-      <span>{t('filter.button')}</span>
-      <svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" /></svg>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3.5h11l-4.3 5v4l-2.4-1.2V8.5z" /></svg>
     </button>
     {#if open}
-      <div class="menu" role="group" aria-label={t('filter.menuLabel')}>
+      <!-- 表格是可以滚动的容器，菜单用 fixed 定位，免得被裁掉 -->
+      <div class="menu" role="group" aria-label={t('filter.menuLabel')} style:top="{menuTop}px" style:left="{menuLeft}px">
         {#each groups as g (g.major)}
           {@const n = pickedIn(g)}
           {@const isOpen = expanded.includes(g.major)}
@@ -152,38 +168,30 @@
 </div>
 
 <style>
-  .vfilter {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-  }
-  .dropdown { position: relative; flex-shrink: 0; }
+  .vfilter { display: flex; align-items: center; flex-shrink: 0; padding-right: 4px; }
+  .dropdown { position: relative; }
   .trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 10px;
-    background: var(--raised);
-    font-weight: 600;
-    white-space: nowrap;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    background: transparent;
   }
-  .trigger svg {
-    width: 10px;
-    height: 6px;
-    margin-left: 4px;
-    fill: none;
-    stroke: var(--gold);
-    stroke-width: 1.5;
-  }
-  .trigger[aria-expanded='true'] { border-color: var(--gold); }
-  .trigger[aria-expanded='true'] svg { transform: rotate(180deg); }
+  .trigger:hover, .trigger[aria-expanded='true'] { background: var(--hover); }
+  .trigger svg { width: 13px; height: 13px; fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linejoin: round; }
+  .trigger:hover svg { stroke: var(--ink); }
+  .trigger.changed svg { stroke: var(--gold); fill: color-mix(in srgb, var(--gold) 30%, transparent); }
 
   .menu {
-    position: absolute;
+    position: fixed;
     z-index: 20;
-    top: calc(100% + 4px);
-    left: 0;
+    /* 在表头里面，不继承表头的字号、粗细 */
+    font-size: 14px;
+    font-weight: 400;
+    color: var(--ink);
     min-width: 230px;
     width: max-content;
     max-height: 60vh;

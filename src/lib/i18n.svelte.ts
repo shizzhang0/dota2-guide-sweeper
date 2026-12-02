@@ -23,7 +23,7 @@ const zh = {
   'bar.unsubscribeN': '取消订阅 {n} 条',
 
   'empty.noMatch': '没搜到相关的指南',
-  'empty.noVersion': '先在左上角选版本',
+  'empty.noVersion': '先点“版本”旁边的漏斗选版本',
   'empty.noneInRange': '这些版本下没有指南',
   'empty.loading': '正在读取上次的列表…',
   'empty.none.title': '没有订阅任何指南',
@@ -86,7 +86,8 @@ const zh = {
   'steam.launch': '启动 Steam',
   'steam.launching': '正在启动…',
 
-  'filter.button': '版本',
+  'filter.button': '筛选版本',
+  'filter.buttonChanged': '筛选版本（已改过默认范围）',
   'filter.unknown': '无版本',
   'filter.expand': '展开 {v} 的小版本',
   'filter.collapse': '收起 {v} 的小版本',
@@ -134,7 +135,7 @@ const en: Record<Key, string> = {
   'bar.unsubscribeN': 'Unsubscribe {n}',
 
   'empty.noMatch': 'No guides match your search',
-  'empty.noVersion': 'Pick versions at the top left',
+  'empty.noVersion': 'Pick patches with the filter next to “Patch”',
   'empty.noneInRange': 'No guides in these versions',
   'empty.loading': 'Loading your last list…',
   'empty.none.title': 'No subscribed guides',
@@ -198,7 +199,8 @@ const en: Record<Key, string> = {
   'steam.launch': 'Start Steam',
   'steam.launching': 'Starting…',
 
-  'filter.button': 'Patch',
+  'filter.button': 'Filter patches',
+  'filter.buttonChanged': 'Filter patches (changed from default)',
   'filter.unknown': 'No version',
   'filter.expand': 'Show {v} minor patches',
   'filter.collapse': 'Hide {v} minor patches',

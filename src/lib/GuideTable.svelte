@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import type { SvelteSet } from 'svelte/reactivity'
   import { rangeIds } from './filters'
   import { heroLabel } from './heroes'
@@ -12,6 +13,7 @@
     selected,
     onOpen,
     emptyText,
+    patchFilter,
   }: {
     guides: Guide[]
     /** 当前时间（Unix 秒），算“多久前更新” */
@@ -20,6 +22,8 @@
     onOpen: (id: number) => void
     /** 列表为空时显示的话 */
     emptyText: string
+    /** “版本”表头里的筛选入口 */
+    patchFilter?: Snippet
   } = $props()
 
   type SortKey = 'patch' | 'hero' | 'role' | 'language' | 'title' | 'ownerName' | 'timeUpdated' | 'upvotes'
@@ -123,12 +127,15 @@
         </th>
         {#each columns as col (col.key)}
           <th aria-sort={sortKey === col.key ? (sortDesc ? 'descending' : 'ascending') : 'none'}>
-            <button type="button" class="sort" class:on={sortKey === col.key} onclick={() => toggleSort(col.key)}>
-              {t(`col.${col.key}`)}
-              {#if sortKey === col.key}
-                <svg class="sort-mark" class:asc={!sortDesc} viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg>
-              {/if}
-            </button>
+            <div class="th">
+              <button type="button" class="sort" class:on={sortKey === col.key} onclick={() => toggleSort(col.key)}>
+                {t(`col.${col.key}`)}
+                {#if sortKey === col.key}
+                  <svg class="sort-mark" class:asc={!sortDesc} viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg>
+                {/if}
+              </button>
+              {#if col.key === 'patch' && patchFilter}{@render patchFilter()}{/if}
+            </div>
           </th>
         {/each}
       </tr>
@@ -188,7 +195,7 @@
     table-layout: fixed;
   }
   .col-check { width: 40px; }
-  .col-patch { width: 76px; }
+  .col-patch { width: 96px; }
   .col-hero { width: 124px; }
   .col-role { width: 64px; }
   .col-lang { width: 60px; }
@@ -208,13 +215,15 @@
     text-align: left;
   }
   thead th:first-child { padding-left: 13px; }
+  .th { display: flex; align-items: center; height: 100%; }
   button.sort {
     all: unset;
     box-sizing: border-box;
     display: flex;
     align-items: center;
     gap: 4px;
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     height: 100%;
     padding: 0 10px;
     font-size: 12.5px;

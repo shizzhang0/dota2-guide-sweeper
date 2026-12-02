@@ -325,14 +325,8 @@
     <div class="body" inert={busy !== null}>
       <section class="list">
         <div class="toolbar">
-          <VersionFilter
-            {guides}
-            {versions}
-            isDefault={chosenVersions === null}
-            onChange={setVersions}
-          />
-          <div class="grow"></div>
           <input type="search" class="search" placeholder={t('toolbar.search')} aria-label={t('toolbar.search')} bind:value={keyword} />
+          <div class="grow"></div>
           <!-- 打开时和每次操作后都会自动刷新；这里给工具开着时在别处改了订阅的情况用 -->
           <button type="button" class="refresh" onclick={refresh} disabled={busy !== null} title={t('toolbar.refreshTitle')}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" /></svg>
@@ -346,7 +340,16 @@
           {selected}
           {emptyText}
           onOpen={open}
-        />
+        >
+          {#snippet patchFilter()}
+            <VersionFilter
+              {guides}
+              {versions}
+              isDefault={chosenVersions === null}
+              onChange={setVersions}
+            />
+          {/snippet}
+        </GuideTable>
 
         <div class="actionbar" class:active={selected.size > 0}>
           <div class="summary">

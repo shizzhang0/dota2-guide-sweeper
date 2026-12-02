@@ -42,7 +42,8 @@ automatically. The same happens if Steam is closed while the tool is open.
 
 1. On launch the tool pulls your subscriptions from Steam. If you change subscriptions elsewhere while it's open,
    click "Refresh" next to the search box.
-2. The dropdown at the top left picks which patches to clean up (detected from guide titles). It's a multi-select;
+2. The filter icon next to the "Patch" column header picks which patches to clean up (detected from guide titles).
+   It turns gold once you change the default. It's a multi-select;
    guides from the checked patches are listed. Click the small arrow next to a patch to expand its letter patches
    (e.g. 7.41a … 7.41f) and pick only some of them; the patch then shows as partly checked.
    By default every patch except the latest is checked. When the latest patch is brand new (only at "a", e.g. 7.42a),
