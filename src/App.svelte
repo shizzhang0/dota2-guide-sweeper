@@ -52,7 +52,7 @@
   let confirm = $state<{ guides: Guide[]; dotaRunning: boolean } | null>(null)
   /**
    * 结果报告。guides 是操作前的快照，用来显示已经不在列表里的标题；
-   * account 是操作时列表所属账号，“撤销本次”时用来确认没换账号
+   * account 是操作时列表所属账号，“撤销”时用来确认没换账号
    */
   let report = $state<{
     kind: 'unsubscribe' | 'subscribe'
@@ -309,7 +309,12 @@
       case 'confirm': return t('dialog.confirm', { n: confirm?.guides.length ?? 0 })
       case 'progress':
         return t(busy === 'refresh' ? 'dialog.refreshing' : busy === 'unsubscribe' ? 'dialog.unsubscribing' : 'dialog.resubscribing')
-      case 'report': return t(report?.kind === 'unsubscribe' ? 'dialog.unsubscribed' : 'dialog.resubscribed')
+      case 'report': {
+        // 标题直接说结果：全部成功写条数，有失败的写成功几条、失败几条
+        const unsub = report?.kind === 'unsubscribe'
+        if (failed.length === 0) return t(unsub ? 'dialog.unsubscribed' : 'dialog.resubscribed', { n: okCount })
+        return t(unsub ? 'dialog.unsubscribedPartial' : 'dialog.resubscribedPartial', { ok: okCount, fail: failed.length })
+      }
       case 'error': return t('dialog.error')
       default: return ''
     }
@@ -453,28 +458,20 @@
       </div>
     {:else if dialog === 'report' && report}
       {@const r = report}
-      <div class="result">
-        <div><strong class="num ok">{okCount}</strong><span>{t(r.kind === 'unsubscribe' ? 'report.unsubscribed' : 'report.resubscribed')}</span></div>
-        {#if failed.length > 0}
-          <div><strong class="num fail">{failed.length}</strong><span>{t('report.failed')}</span></div>
-        {/if}
-      </div>
       {#if r.outcome.aborted}
         <p class="warn">{t('report.aborted', { r: r.outcome.aborted })}</p>
       {/if}
       {#if failed.length > 0}
-        <ul class="failures">
-          {#each failed as f (f.id)}
-            <li>
-              <span class="title" title={r.guides.get(f.id)?.title}>{r.guides.get(f.id)?.title ?? f.id}</span>
-              <span class="reason">{f.error ?? t('report.unknownError')}</span>
-            </li>
-          {/each}
-        </ul>
-        <p class="muted">{t('report.failedNote')}</p>
+        <!-- 正文不列指南，只说怎么处理没成功的 -->
+        <p class="muted">{t(r.kind === 'unsubscribe' ? 'report.failedNote' : 'report.failedNoteResub')}</p>
       {/if}
       {#if r.outcome.refreshError}
         <p class="warn">{t('report.refreshError', { e: r.outcome.refreshError })}</p>
+      {/if}
+      {#if r.kind === 'unsubscribe' && okCount > 0}
+        <p class="muted">{t('report.undoHint')}</p>
+      {:else if r.kind === 'subscribe' && okCount > 0 && failed.length === 0}
+        <p class="muted">{t('report.backInList')}</p>
       {/if}
     {:else if dialog === 'error'}
       <p class="error-text" role="alert">{error}</p>
@@ -487,7 +484,7 @@
         <button type="button" class="danger" onclick={doUnsubscribe}>{t('action.unsubscribe', { n: confirm.guides.length })}</button>
       {:else if dialog === 'report' && report}
         {#if report.kind === 'unsubscribe' && okCount > 0}
-          <button type="button" onclick={undoReport}>{t('report.undo', { n: okCount })}</button>
+          <button type="button" onclick={undoReport}>{t('report.undo')}</button>
         {/if}
         <!-- 默认焦点给“好的”，免得回车误触撤销 -->
         <button type="button" class="primary" onclick={() => (report = null)} use:focusOnMount>{t('common.ok')}</button>
@@ -660,7 +657,7 @@
 
   /* 对话框里的内容 */
   :global(dialog) p { margin: 0 0 10px; }
-  .preview, .failures {
+  .preview {
     margin: 0 0 14px;
     padding: 8px 12px;
     list-style: none;
@@ -674,22 +671,4 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .failures { max-height: 200px; overflow-y: auto; }
-  .failures li {
-    display: flex;
-    gap: 12px;
-    padding: 3px 0;
-  }
-  .failures .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .failures .reason { flex-shrink: 0; color: var(--danger-text); font-size: 12px; }
-  .result {
-    display: flex;
-    gap: 32px;
-    margin: 2px 0 16px;
-  }
-  .result div { display: flex; flex-direction: column; }
-  .result strong { font-size: 34px; font-weight: 600; line-height: 1.1; }
-  .result span { color: var(--muted); }
-  .ok { color: var(--ink); }
-  .fail { color: var(--stale); }
 </style>
