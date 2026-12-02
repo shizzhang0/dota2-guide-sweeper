@@ -4,6 +4,7 @@
   import GuideTable from './lib/GuideTable.svelte'
   import Modal from './lib/Modal.svelte'
   import SteamDialog from './lib/SteamDialog.svelte'
+  import ColumnFilter from './lib/ColumnFilter.svelte'
   import VersionFilter from './lib/VersionFilter.svelte'
   import {
     isDotaRunning,
@@ -15,8 +16,18 @@
     setBackendLanguage,
     unsubscribe,
   } from './lib/api'
-  import { defaultVersions, inVersions, matchesKeyword } from './lib/filters'
-  import { formatAgo, formatDuration } from './lib/format'
+  import {
+    defaultVersions,
+    FACET_KEYS,
+    facetOptions,
+    inVersions,
+    matchesKeyword,
+    passesFacets,
+    type FacetKey,
+    type HiddenFacets,
+  } from './lib/filters'
+  import { formatAgo, formatDuration, languageLabel, roleLabel } from './lib/format'
+  import { heroLabel } from './lib/heroes'
   import { lang, setLang, t, tAround, type Lang } from './lib/i18n.svelte'
   import logo from '../src-tauri/icons/icon.svg'
   import type { BatchOutcome, CacheFile, Guide, Progress } from './lib/types'
@@ -33,6 +44,8 @@
   /** 用户选的要清理的版本；null 表示用默认的（见 defaultVersions） */
   let chosenVersions = $state<string[] | null>(null)
   let keyword = $state('')
+  /** 英雄、位置、语言表头里取消勾选的值；和搜索一样只影响显示，已经勾选的指南不会因此取消 */
+  let hiddenFacets = $state<Record<FacetKey, string[]>>({ hero: [], role: [], language: [] })
   const selected = new SvelteSet<number>()
 
   /** 确认框：要取消的指南 */
@@ -111,11 +124,26 @@
   const versions = $derived(new Set(chosenVersions ?? defaultVersions(guides).versions))
   /** 清理范围里的指南（还没按关键词过滤） */
   const candidates = $derived(guides.filter((g) => inVersions(g, versions)))
-  const shown = $derived(candidates.filter((g) => matchesKeyword(g, keyword)))
+  const hidden = $derived<HiddenFacets>({
+    hero: new Set(hiddenFacets.hero),
+    role: new Set(hiddenFacets.role),
+    language: new Set(hiddenFacets.language),
+  })
+  const shown = $derived(candidates.filter((g) => matchesKeyword(g, keyword) && passesFacets(g, hidden)))
+  const facetLabel: Record<FacetKey, (v: string) => string> = { hero: heroLabel, role: roleLabel, language: languageLabel }
+  /** 表头筛选的选项：只列清理范围里出现过的值 */
+  const facetMenus = $derived(
+    Object.fromEntries(
+      FACET_KEYS.map((k) => [k, facetOptions(candidates, k).map((o) => ({ ...o, label: o.value ? facetLabel[k](o.value) : '' }))]),
+    ) as Record<FacetKey, { value: string; label: string; count: number }[]>,
+  )
+  const facetFiltered = $derived(FACET_KEYS.some((k) => facetMenus[k].some((o) => hidden[k].has(o.value))))
   const emptyText = $derived(
     keyword.trim()
       ? t('empty.noMatch')
-      : versions.size === 0
+      : facetFiltered && candidates.length > 0
+        ? t('empty.noFilterMatch')
+        : versions.size === 0
         ? t('empty.noVersion')
         : t('empty.noneInRange'),
   )
@@ -325,14 +353,8 @@
     <div class="body" inert={busy !== null}>
       <section class="list">
         <div class="toolbar">
-          <VersionFilter
-            {guides}
-            {versions}
-            isDefault={chosenVersions === null}
-            onChange={setVersions}
-          />
-          <div class="grow"></div>
           <input type="search" class="search" placeholder={t('toolbar.search')} aria-label={t('toolbar.search')} bind:value={keyword} />
+          <div class="grow"></div>
           <!-- 打开时和每次操作后都会自动刷新；这里给工具开着时在别处改了订阅的情况用 -->
           <button type="button" class="refresh" onclick={refresh} disabled={busy !== null} title={t('toolbar.refreshTitle')}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" /></svg>
@@ -346,7 +368,27 @@
           {selected}
           {emptyText}
           onOpen={open}
-        />
+        >
+          {#snippet headerFilter(key: string)}
+            {#if key === 'patch'}
+              <VersionFilter
+                {guides}
+                {versions}
+                isDefault={chosenVersions === null}
+                onChange={setVersions}
+              />
+            {:else}
+              {@const k = key as FacetKey}
+              <ColumnFilter
+                options={facetMenus[k]}
+                hidden={hidden[k]}
+                label={t(`facet.${k}`)}
+                searchable={k === 'hero'}
+                onChange={(next) => (hiddenFacets = { ...hiddenFacets, [k]: next })}
+              />
+            {/if}
+          {/snippet}
+        </GuideTable>
 
         <div class="actionbar" class:active={selected.size > 0}>
           <div class="summary">

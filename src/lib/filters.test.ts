@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BLANK,
   compareMajor,
+  facetOptions,
+  passesFacets,
   defaultVersions,
   inVersions,
   NO_VERSION,
   matchesKeyword,
+  patchGroups,
   patchMajor,
-  patchMajors,
   rangeIds,
 } from './filters'
 import type { Guide } from './types'
@@ -49,11 +52,11 @@ describe('patchMajor / compareMajor', () => {
 })
 
 describe('inVersions', () => {
-  const v = new Set(['7.40', '7.9'])
-  it('只算选中的大版本', () => {
+  const v = new Set(['7.40c', '7.41'])
+  it('按小版本算', () => {
     expect(inVersions(guide(1, { patch: '7.40c' }), v)).toBe(true)
-    expect(inVersions(guide(1, { patch: '7.9' }), v)).toBe(true)
-    expect(inVersions(guide(1, { patch: '7.39' }), v)).toBe(false)
+    expect(inVersions(guide(1, { patch: '7.40b' }), v)).toBe(false)
+    expect(inVersions(guide(1, { patch: '7.41' }), v)).toBe(true)
     expect(inVersions(guide(1, { patch: '7.41f' }), v)).toBe(false)
   })
   it('没有版本号的只在选了“无版本”时算进来', () => {
@@ -73,29 +76,65 @@ describe('matchesKeyword', () => {
   })
 })
 
-describe('patchMajors', () => {
-  it('大版本从新到旧，带数量，跳过没有版本号的', () => {
-    const gs = [guide(1, { patch: '7.42a' }), guide(2, { patch: '7.9' }), guide(3, { patch: '7.42' }), guide(4, { patch: null })]
-    expect(patchMajors(gs)).toEqual([
-      { value: '7.42', count: 2 },
-      { value: '7.9', count: 1 },
+describe('patchGroups', () => {
+  it('按大版本分组，从新到旧；小版本从新到旧，不带字母的最旧、放最后；跳过没有版本号的', () => {
+    const gs = ['7.42a', '7.9', '7.42', '7.42c', '7.42a', null].map((p, i) => guide(i, { patch: p }))
+    expect(patchGroups(gs)).toEqual([
+      {
+        major: '7.42',
+        count: 4,
+        minors: [
+          { value: '7.42c', count: 1 },
+          { value: '7.42a', count: 2 },
+          { value: '7.42', count: 1 },
+        ],
+      },
+      { major: '7.9', count: 1, minors: [{ value: '7.9', count: 1 }] },
     ])
   })
 })
 
 describe('defaultVersions', () => {
   const gs = (...patches: (string | null)[]) => patches.map((p, i) => guide(i, { patch: p }))
-  it('最新版本出到 b 以后：除最新版本外都清理', () => {
-    expect(defaultVersions(gs('7.42b', '7.42a', '7.41f', '7.40c', null))).toEqual({ versions: ['7.41', '7.40'], keptPrevious: false })
+  it('最新版本出到 b 以后：除最新版本外都清理，小版本全选', () => {
+    expect(defaultVersions(gs('7.42b', '7.42a', '7.41f', '7.41', '7.40c', null))).toEqual({
+      versions: ['7.41f', '7.41', '7.40c'],
+      keptPrevious: false,
+    })
   })
   it('最新版本还只有 a：上一个版本也保留', () => {
-    expect(defaultVersions(gs('7.42a', '7.42', '7.41f', '7.40c', '7.37'))).toEqual({ versions: ['7.40', '7.37'], keptPrevious: true })
+    expect(defaultVersions(gs('7.42a', '7.42', '7.41f', '7.40c', '7.37'))).toEqual({ versions: ['7.40c', '7.37'], keptPrevious: true })
   })
   it('只有两个版本且最新的刚出：先都不清理', () => {
     expect(defaultVersions(gs('7.42a', '7.41f'))).toEqual({ versions: [], keptPrevious: true })
   })
   it('只有一个版本：不清理', () => {
     expect(defaultVersions(gs('7.42a', null))).toEqual({ versions: [], keptPrevious: false })
+  })
+})
+
+describe('facetOptions / passesFacets', () => {
+  const gs = [
+    guide(1, { hero: 'Lion' }),
+    guide(2, { hero: 'Pudge' }),
+    guide(3, { hero: 'Lion' }),
+    guide(4, { hero: null }),
+    guide(5, { hero: 'Axe' }),
+  ]
+  it('多的在前，一样多按名字，没有值的放最后', () => {
+    expect(facetOptions(gs, 'hero')).toEqual([
+      { value: 'Lion', count: 2 },
+      { value: 'Axe', count: 1 },
+      { value: 'Pudge', count: 1 },
+      { value: BLANK, count: 1 },
+    ])
+  })
+  it('被取消勾选的值筛掉，没有值的也能单独筛掉', () => {
+    const none = new Set<string>()
+    const hidden = { hero: new Set(['Lion', BLANK]), role: none, language: none }
+    expect(gs.filter((g) => passesFacets(g, hidden)).map((g) => g.id)).toEqual([2, 5])
+    expect(passesFacets(guide(9, { role: 'support' }), { hero: none, role: new Set(['core']), language: none })).toBe(true)
+    expect(passesFacets(guide(9, { role: 'core' }), { hero: none, role: new Set(['core']), language: none })).toBe(false)
   })
 })
 

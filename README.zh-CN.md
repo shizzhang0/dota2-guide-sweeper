@@ -40,9 +40,11 @@ Steam 网页上只能一条条取消订阅指南。几个大版本过去，订�
 没有的话只能选"启动 Steam"或"退出"；Steam 登录好后会自动刷新列表。用到一半 Steam 被关掉，也是同样的处理。
 
 1. 打开后会自动从 Steam 拉取订阅。工具开着时你在别处改了订阅，可以点列表上方搜索框旁边的"刷新"。
-2. 列表左上角的下拉框按版本（从指南标题里识别）选范围，可以多选，勾上的版本会列出来。
+2. 表头"版本"旁边的漏斗按版本（从指南标题里识别）选范围，改过默认范围后漏斗变成金色。可以多选，勾上的版本会列出来。
+   点大版本右边的小箭头可以展开小版本（比如 7.41a … 7.41f），只勾其中几个；只勾一部分时大版本显示为半选。
    默认除最新版本外都勾上；最新版本刚出（还只到 a，比如 7.42a）时，上一个版本也先保留。
    标题里没有版本号的在最下面的"无版本"，默认不勾。
+   英雄、位置、语言的表头也有漏斗，可以只看其中几个。它们和搜索一样只影响显示，已经勾选的指南不会因此取消。
 3. 勾选要取消订阅的。表头的勾选框可以全选，再去掉想留的；按住 Shift 可以连选。
 4. 点"取消订阅"。做完后的结果里可以"撤销本次"（把刚取消的重新订阅回来）；关掉结果后就不能撤销了。
 
@@ -97,8 +99,8 @@ npm run package        # 打包绿色版，产物在 release-portable\
 src/                前端（Svelte 5 + TypeScript）
   lib/i18n.svelte.ts  界面文字（中文 / 英文）和语言切换
   lib/heroes.ts     英雄英文名 → 官方中文名
-  lib/filters.ts    清理范围、默认分界、Shift 连选的纯函数（有单元测试）
-  lib/VersionFilter.svelte / GuideTable.svelte / SteamDialog.svelte / Modal.svelte
+  lib/filters.ts    清理范围、默认分界、表头筛选、Shift 连选的纯函数（有单元测试）
+  lib/VersionFilter.svelte / ColumnFilter.svelte / GuideTable.svelte / SteamDialog.svelte / Modal.svelte
 src-tauri/src/
   main.rs           入口：根据 --steam-worker 决定是界面还是子进程
   worker.rs         Steam 子进程：连接 Steam、执行请求、输出事件

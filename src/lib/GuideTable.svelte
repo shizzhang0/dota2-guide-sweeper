@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import type { SvelteSet } from 'svelte/reactivity'
   import { rangeIds } from './filters'
   import { heroLabel } from './heroes'
@@ -12,6 +13,7 @@
     selected,
     onOpen,
     emptyText,
+    headerFilter,
   }: {
     guides: Guide[]
     /** 当前时间（Unix 秒），算“多久前更新” */
@@ -20,6 +22,8 @@
     onOpen: (id: number) => void
     /** 列表为空时显示的话 */
     emptyText: string
+    /** 表头里的筛选入口（版本、英雄、位置、语言） */
+    headerFilter?: Snippet<[SortKey]>
   } = $props()
 
   type SortKey = 'patch' | 'hero' | 'role' | 'language' | 'title' | 'ownerName' | 'timeUpdated' | 'upvotes'
@@ -34,6 +38,8 @@
     { key: 'upvotes', cls: 'col-votes' },
   ]
   const DESC_FIRST: SortKey[] = ['patch', 'timeUpdated', 'upvotes']
+  /** 表头带筛选（漏斗）的列 */
+  const FILTERABLE: SortKey[] = ['patch', 'hero', 'role', 'language']
 
   // 默认按版本从新到旧：离分界最近、最可能还有用的排在前面，方便挑出来保留
   let sortKey = $state<SortKey>('patch')
@@ -123,12 +129,15 @@
         </th>
         {#each columns as col (col.key)}
           <th aria-sort={sortKey === col.key ? (sortDesc ? 'descending' : 'ascending') : 'none'}>
-            <button type="button" class="sort" class:on={sortKey === col.key} onclick={() => toggleSort(col.key)}>
-              {t(`col.${col.key}`)}
-              {#if sortKey === col.key}
-                <svg class="sort-mark" class:asc={!sortDesc} viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg>
-              {/if}
-            </button>
+            <div class="th">
+              <button type="button" class="sort" class:on={sortKey === col.key} onclick={() => toggleSort(col.key)}>
+                {t(`col.${col.key}`)}
+                {#if sortKey === col.key}
+                  <svg class="sort-mark" class:asc={!sortDesc} viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg>
+                {/if}
+              </button>
+              {#if headerFilter && FILTERABLE.includes(col.key)}{@render headerFilter(col.key)}{/if}
+            </div>
           </th>
         {/each}
       </tr>
@@ -144,12 +153,12 @@
             {#if g.patch}
               <span class="ptag num">{g.patch}</span>
             {:else}
-              <span class="ptag none">—</span>
+              <span class="dash" aria-label="—"></span>
             {/if}
           </td>
-          <td class="hero" title={g.hero ?? undefined}>{g.hero ? heroLabel(g.hero) : '—'}</td>
-          <td class="role">{roleLabel(g.role)}</td>
-          <td>{#if g.language}<span class="lang">{languageLabel(g.language)}</span>{:else}<span class="faint">—</span>{/if}</td>
+          <td class="hero" title={g.hero ?? undefined}>{#if g.hero}{heroLabel(g.hero)}{:else}<span class="dash" aria-label="—"></span>{/if}</td>
+          <td class="role">{#if g.role}{roleLabel(g.role)}{:else}<span class="dash" aria-label="—"></span>{/if}</td>
+          <td>{#if g.language}<span class="lang">{languageLabel(g.language)}</span>{:else}<span class="dash" aria-label="—"></span>{/if}</td>
           <td>
             <div class="title-cell">
               <span class="title" title={g.title}>{g.title}</span>
@@ -158,7 +167,7 @@
               </button>
             </div>
           </td>
-          <td class="author" title={g.ownerName ?? g.owner}>{g.ownerName ?? '—'}</td>
+          <td class="author" title={g.ownerName ?? g.owner}>{#if g.ownerName}{g.ownerName}{:else}<span class="dash" aria-label="—"></span>{/if}</td>
           <td class="age {ageClass(g.timeUpdated)}" title={formatDate(g.timeUpdated)}>{formatAge(g.timeUpdated, now)}</td>
           <td class="votes num" title={t('table.votes', { u: g.upvotes, d: g.downvotes })}>{formatCount(g.upvotes)}</td>
         </tr>
@@ -188,10 +197,10 @@
     table-layout: fixed;
   }
   .col-check { width: 40px; }
-  .col-patch { width: 76px; }
-  .col-hero { width: 124px; }
-  .col-role { width: 64px; }
-  .col-lang { width: 60px; }
+  .col-patch { width: 96px; }
+  .col-hero { width: 136px; }
+  .col-role { width: 86px; }
+  .col-lang { width: 82px; }
   .col-title { width: auto; }
   .col-author { width: 140px; }
   .col-age { width: 112px; }
@@ -208,13 +217,17 @@
     text-align: left;
   }
   thead th:first-child { padding-left: 13px; }
+  .th { display: flex; align-items: center; height: 100%; }
+  /* 带筛选的列：排序按钮只占文字宽度，漏斗紧跟在后面，看得出是这一列的 */
+  .th:has(:global(.vfilter, .cfilter)) button.sort { flex: 0 0 auto; padding-right: 2px; }
   button.sort {
     all: unset;
     box-sizing: border-box;
     display: flex;
     align-items: center;
     gap: 4px;
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     height: 100%;
     padding: 0 10px;
     font-size: 12.5px;
@@ -254,13 +267,11 @@
     font-weight: 600;
   }
   .ptag:not(.none) { color: var(--stale); background: color-mix(in srgb, var(--stale) 16%, transparent); }
-  .ptag.none { color: var(--faint); }
 
   .title-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
   .hero { color: var(--ink); }
   .role { color: var(--muted); }
-  .faint { color: var(--faint); }
   .lang {
     display: inline-block;
     padding: 0 4px;
