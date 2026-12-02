@@ -18,7 +18,7 @@ const zh = {
 
   'bar.total': '共 {n} 条',
   'bar.selected': '已选 {n} 条',
-  'bar.deselect': '全不选',
+  'bar.deselect': '取消选择',
   'bar.unsubscribe': '取消订阅',
   'bar.unsubscribeN': '取消订阅 {n} 条',
 
@@ -139,7 +139,7 @@ const en: Record<Key, string> = {
 
   'bar.total': '{n} guides',
   'bar.selected': '{n} selected',
-  'bar.deselect': 'Deselect all',
+  'bar.deselect': 'Clear selection',
   'bar.unsubscribe': 'Unsubscribe',
   'bar.unsubscribeN': 'Unsubscribe {n}',
 
