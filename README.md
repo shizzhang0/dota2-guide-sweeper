@@ -49,6 +49,8 @@ automatically. The same happens if Steam is closed while the tool is open.
    By default every patch except the latest is checked. When the latest patch is brand new (only at "a", e.g. 7.42a),
    the previous patch is kept too.
    Guides without a patch number in the title are under "No version" at the bottom, unchecked by default.
+   The Hero, Role and Lang headers have filter icons too, to show only some of them (hover an item and click "Only").
+   Like the search box they only change what's shown; guides you already checked stay checked.
 3. Check the guides to unsubscribe from. The header checkbox selects all, then uncheck the ones you want to keep;
    hold Shift to select a range.
 4. Click "Unsubscribe". The result dialog has an "Undo" button that resubscribes what was just removed;
@@ -112,8 +114,8 @@ To test the Steam worker on its own:
 src/                  frontend (Svelte 5 + TypeScript)
   lib/i18n.svelte.ts  UI strings (Chinese / English) and language switching
   lib/heroes.ts       hero English name → official Chinese name
-  lib/filters.ts      pure functions for cleanup range, default selection, Shift range select (unit tested)
-  lib/VersionFilter.svelte / GuideTable.svelte / SteamDialog.svelte / Modal.svelte
+  lib/filters.ts      pure functions for cleanup range, default selection, column filters, Shift range select (unit tested)
+  lib/VersionFilter.svelte / ColumnFilter.svelte / GuideTable.svelte / SteamDialog.svelte / Modal.svelte
 src-tauri/src/
   main.rs             entry point: UI or Steam worker, depending on --steam-worker
   worker.rs           Steam worker: connects to Steam, runs the request, emits events

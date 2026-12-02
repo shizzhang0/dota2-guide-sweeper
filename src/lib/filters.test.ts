@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  BLANK,
   compareMajor,
+  facetOptions,
+  passesFacets,
   defaultVersions,
   inVersions,
   NO_VERSION,
@@ -107,6 +110,31 @@ describe('defaultVersions', () => {
   })
   it('只有一个版本：不清理', () => {
     expect(defaultVersions(gs('7.42a', null))).toEqual({ versions: [], keptPrevious: false })
+  })
+})
+
+describe('facetOptions / passesFacets', () => {
+  const gs = [
+    guide(1, { hero: 'Lion' }),
+    guide(2, { hero: 'Pudge' }),
+    guide(3, { hero: 'Lion' }),
+    guide(4, { hero: null }),
+    guide(5, { hero: 'Axe' }),
+  ]
+  it('多的在前，一样多按名字，没有值的放最后', () => {
+    expect(facetOptions(gs, 'hero')).toEqual([
+      { value: 'Lion', count: 2 },
+      { value: 'Axe', count: 1 },
+      { value: 'Pudge', count: 1 },
+      { value: BLANK, count: 1 },
+    ])
+  })
+  it('被取消勾选的值筛掉，没有值的也能单独筛掉', () => {
+    const none = new Set<string>()
+    const hidden = { hero: new Set(['Lion', BLANK]), role: none, language: none }
+    expect(gs.filter((g) => passesFacets(g, hidden)).map((g) => g.id)).toEqual([2, 5])
+    expect(passesFacets(guide(9, { role: 'support' }), { hero: none, role: new Set(['core']), language: none })).toBe(true)
+    expect(passesFacets(guide(9, { role: 'core' }), { hero: none, role: new Set(['core']), language: none })).toBe(false)
   })
 })
 

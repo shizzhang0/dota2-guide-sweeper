@@ -92,6 +92,36 @@ export function defaultVersions(guides: readonly Guide[]): DefaultVersions {
     : { versions: leaves(groups.slice(1)), keptPrevious: false }
 }
 
+/** 表头可以筛选的列（版本另算，见上面） */
+export type FacetKey = 'hero' | 'role' | 'language'
+export const FACET_KEYS: readonly FacetKey[] = ['hero', 'role', 'language']
+/** 这一列没有值（没有英雄标签、标题里没写位置等）的指南在筛选里的值 */
+export const BLANK = ''
+
+/** 每列被取消勾选、不显示的值；空表示这一列没有筛选 */
+export type HiddenFacets = Record<FacetKey, ReadonlySet<string>>
+
+export function facetValue(g: Guide, key: FacetKey): string {
+  return g[key] ?? BLANK
+}
+
+/** 这一列出现过的值及数量：多的在前，没有值的放最后 */
+export function facetOptions(guides: readonly Guide[], key: FacetKey): Facet[] {
+  const counts = new Map<string, number>()
+  for (const g of guides) {
+    const v = facetValue(g, key)
+    counts.set(v, (counts.get(v) ?? 0) + 1)
+  }
+  return [...counts]
+    .map(([value, count]) => ({ value, count }))
+    .sort((a, b) => (a.value === BLANK ? 1 : b.value === BLANK ? -1 : b.count - a.count || a.value.localeCompare(b.value)))
+}
+
+/** 指南在每一列都没有被筛掉 */
+export function passesFacets(g: Guide, hidden: HiddenFacets): boolean {
+  return FACET_KEYS.every((k) => !hidden[k].has(facetValue(g, k)))
+}
+
 /**
  * Shift 连选：返回 order 中从 anchor 到 target（含两端）的 id。
  * anchor 不在 order 里（比如被筛掉了）时只返回 target。

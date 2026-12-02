@@ -13,7 +13,7 @@
     selected,
     onOpen,
     emptyText,
-    patchFilter,
+    headerFilter,
   }: {
     guides: Guide[]
     /** 当前时间（Unix 秒），算“多久前更新” */
@@ -22,8 +22,8 @@
     onOpen: (id: number) => void
     /** 列表为空时显示的话 */
     emptyText: string
-    /** “版本”表头里的筛选入口 */
-    patchFilter?: Snippet
+    /** 表头里的筛选入口（版本、英雄、位置、语言） */
+    headerFilter?: Snippet<[SortKey]>
   } = $props()
 
   type SortKey = 'patch' | 'hero' | 'role' | 'language' | 'title' | 'ownerName' | 'timeUpdated' | 'upvotes'
@@ -38,6 +38,8 @@
     { key: 'upvotes', cls: 'col-votes' },
   ]
   const DESC_FIRST: SortKey[] = ['patch', 'timeUpdated', 'upvotes']
+  /** 表头带筛选（漏斗）的列 */
+  const FILTERABLE: SortKey[] = ['patch', 'hero', 'role', 'language']
 
   // 默认按版本从新到旧：离分界最近、最可能还有用的排在前面，方便挑出来保留
   let sortKey = $state<SortKey>('patch')
@@ -134,7 +136,7 @@
                   <svg class="sort-mark" class:asc={!sortDesc} viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" /></svg>
                 {/if}
               </button>
-              {#if col.key === 'patch' && patchFilter}{@render patchFilter()}{/if}
+              {#if headerFilter && FILTERABLE.includes(col.key)}{@render headerFilter(col.key)}{/if}
             </div>
           </th>
         {/each}
@@ -196,9 +198,9 @@
   }
   .col-check { width: 40px; }
   .col-patch { width: 96px; }
-  .col-hero { width: 124px; }
-  .col-role { width: 64px; }
-  .col-lang { width: 60px; }
+  .col-hero { width: 136px; }
+  .col-role { width: 86px; }
+  .col-lang { width: 82px; }
   .col-title { width: auto; }
   .col-author { width: 140px; }
   .col-age { width: 112px; }
@@ -216,8 +218,8 @@
   }
   thead th:first-child { padding-left: 13px; }
   .th { display: flex; align-items: center; height: 100%; }
-  /* “版本”列：排序按钮只占文字宽度，漏斗紧跟在后面，看得出是这一列的 */
-  .th:has(:global(.vfilter)) button.sort { flex: 0 0 auto; padding-right: 2px; }
+  /* 带筛选的列：排序按钮只占文字宽度，漏斗紧跟在后面，看得出是这一列的 */
+  .th:has(:global(.vfilter, .cfilter)) button.sort { flex: 0 0 auto; padding-right: 2px; }
   button.sort {
     all: unset;
     box-sizing: border-box;
