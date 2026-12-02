@@ -216,6 +216,8 @@
   }
   thead th:first-child { padding-left: 13px; }
   .th { display: flex; align-items: center; height: 100%; }
+  /* “版本”列：排序按钮只占文字宽度，漏斗紧跟在后面，看得出是这一列的 */
+  .th:has(:global(.vfilter)) button.sort { flex: 0 0 auto; padding-right: 2px; }
   button.sort {
     all: unset;
     box-sizing: border-box;

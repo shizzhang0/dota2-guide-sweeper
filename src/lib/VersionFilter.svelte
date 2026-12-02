@@ -168,7 +168,7 @@
 </div>
 
 <style>
-  .vfilter { display: flex; align-items: center; flex-shrink: 0; padding-right: 4px; }
+  .vfilter { display: flex; align-items: center; flex-shrink: 0; }
   .dropdown { position: relative; }
   .trigger {
     display: grid;
