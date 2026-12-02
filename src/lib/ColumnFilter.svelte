@@ -130,8 +130,8 @@
                 {#if o.value}
                   <span class="v">{o.label}</span>
                 {:else}
-                  <!-- 没有值：画一条横线（字体里的“—”太短），屏幕阅读器读“—” -->
-                  <span class="v blank" aria-label="—"></span>
+                  <!-- 没有值：和表格里一样画一条横线（见 app.css 的 .dash） -->
+                  <span class="dash" aria-label="—"></span>
                 {/if}
                 <span class="c num">{o.count}</span>
               </label>
@@ -212,7 +212,6 @@
   .only:hover { border-color: var(--gold); }
   .v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .opt.all .v { color: var(--muted); font-size: 13px; }
-  .v.blank { width: 18px; height: 1.5px; background: var(--muted); }
   .c { margin-left: auto; padding-left: 16px; color: var(--muted); font-size: 13px; }
   .sep { height: 1px; margin: 3px 10px; background: var(--line-soft); }
   .nothing { margin: 8px 10px; color: var(--muted); font-size: 13px; }

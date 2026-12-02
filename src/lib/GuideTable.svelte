@@ -153,12 +153,12 @@
             {#if g.patch}
               <span class="ptag num">{g.patch}</span>
             {:else}
-              <span class="ptag none">—</span>
+              <span class="dash" aria-label="—"></span>
             {/if}
           </td>
-          <td class="hero" title={g.hero ?? undefined}>{g.hero ? heroLabel(g.hero) : '—'}</td>
-          <td class="role">{roleLabel(g.role)}</td>
-          <td>{#if g.language}<span class="lang">{languageLabel(g.language)}</span>{:else}<span class="faint">—</span>{/if}</td>
+          <td class="hero" title={g.hero ?? undefined}>{#if g.hero}{heroLabel(g.hero)}{:else}<span class="dash" aria-label="—"></span>{/if}</td>
+          <td class="role">{#if g.role}{roleLabel(g.role)}{:else}<span class="dash" aria-label="—"></span>{/if}</td>
+          <td>{#if g.language}<span class="lang">{languageLabel(g.language)}</span>{:else}<span class="dash" aria-label="—"></span>{/if}</td>
           <td>
             <div class="title-cell">
               <span class="title" title={g.title}>{g.title}</span>
@@ -167,7 +167,7 @@
               </button>
             </div>
           </td>
-          <td class="author" title={g.ownerName ?? g.owner}>{g.ownerName ?? '—'}</td>
+          <td class="author" title={g.ownerName ?? g.owner}>{#if g.ownerName}{g.ownerName}{:else}<span class="dash" aria-label="—"></span>{/if}</td>
           <td class="age {ageClass(g.timeUpdated)}" title={formatDate(g.timeUpdated)}>{formatAge(g.timeUpdated, now)}</td>
           <td class="votes num" title={t('table.votes', { u: g.upvotes, d: g.downvotes })}>{formatCount(g.upvotes)}</td>
         </tr>
@@ -267,13 +267,11 @@
     font-weight: 600;
   }
   .ptag:not(.none) { color: var(--stale); background: color-mix(in srgb, var(--stale) 16%, transparent); }
-  .ptag.none { color: var(--faint); }
 
   .title-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
   .hero { color: var(--ink); }
   .role { color: var(--muted); }
-  .faint { color: var(--faint); }
   .lang {
     display: inline-block;
     padding: 0 4px;
