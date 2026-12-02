@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { NO_VERSION, patchGroups, versionSummary, type PatchGroup } from './filters'
+  import { NO_VERSION, patchGroups, type PatchGroup } from './filters'
   import { t } from './i18n.svelte'
   import type { Guide } from './types'
 
@@ -33,10 +33,7 @@
   /** 展开了小版本的大版本 */
   let expanded = $state<string[]>([])
 
-  const picked = $derived(versionSummary(groups, versions))
   const withUnknown = $derived(versions.has(NO_VERSION))
-  /** 只选了“无版本”时它就是主文字；和版本一起选时降成后面的小标签 */
-  const summary = $derived(picked || (withUnknown ? t('filter.unknown') : ''))
 
   function pickedIn(g: PatchGroup) {
     return g.minors.filter((m) => versions.has(m.value)).length
@@ -83,17 +80,12 @@
     <button
       type="button"
       class="trigger"
-      class:empty={!summary}
       aria-haspopup="true"
       aria-expanded={open}
       onclick={() => (open = !open)}
     >
-      {#if summary}
-        <span class="sum">{summary}</span>
-        {#if picked && withUnknown}<span class="extra">{t('filter.unknown')}</span>{/if}
-      {:else}
-        <span class="sum">{t('filter.pick')}</span>
-      {/if}
+      <!-- 按钮上固定写“版本”，选了哪些看下拉框里的勾 -->
+      <span>{t('filter.button')}</span>
       <svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" /></svg>
     </button>
     {#if open}
@@ -175,17 +167,6 @@
     background: var(--raised);
     font-weight: 600;
     white-space: nowrap;
-  }
-  .trigger.empty .sum { color: var(--muted); font-weight: 500; }
-  /* 附带选中的“无版本”：和菜单里一样灰、小一号，不和版本号抢 */
-  .extra {
-    padding: 1px 6px;
-    border-radius: 2px;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--muted);
-    background: var(--hover);
-    border: 1px solid var(--line);
   }
   .trigger svg {
     width: 10px;

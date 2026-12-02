@@ -1,5 +1,4 @@
 import { heroName } from './heroes'
-import { t } from './i18n.svelte'
 import type { Guide } from './types'
 
 /** "7.42a" → "7.42" */
@@ -91,51 +90,6 @@ export function defaultVersions(guides: readonly Guide[]): DefaultVersions {
   return fresh
     ? { versions: leaves(groups.slice(2)), keptPrevious: true }
     : { versions: leaves(groups.slice(1)), keptPrevious: false }
-}
-
-/**
- * 版本筛选按钮上的摘要（不含“无版本”）：
- * - 整个大版本都选了的：从最旧开始连着的写“x 及更早”，否则列出来，太多就写个数
- * - 只选了一部分小版本的：连着的写成“7.41a–d”（从 7.41 开始的写“7.41–7.41c”），单个直接写；
- *   太零散就写“n 个小版本”
- * 什么都没选时是空字符串
- */
-export function versionSummary(groups: readonly PatchGroup[], versions: ReadonlySet<string>): string {
-  const sep = t('filter.listSep')
-  const full: string[] = []
-  const partial: { group: PatchGroup; picked: string[] }[] = []
-  for (const group of groups) {
-    const picked = group.minors.filter((m) => versions.has(m.value)).map((m) => m.value)
-    if (!picked.length) continue
-    if (picked.length === group.minors.length) full.push(group.major)
-    else partial.push({ group, picked })
-  }
-
-  let majors = ''
-  if (full.length) {
-    const fromOldest = full.every((v, i) => groups[groups.length - full.length + i].major === v)
-    if (fromOldest && full.length > 1) majors = t('filter.orEarlier', { v: full[0] })
-    else if (full.length <= 3) majors = [...full].reverse().join(sep)
-    else majors = t('filter.nVersions', { n: full.length })
-  }
-  if (!partial.length) return majors
-
-  const labels = partial.map(({ group, picked }) => minorLabel(group, picked)).reverse()
-  if (labels.length <= 2 && labels.every((l) => l !== null)) return [majors, ...labels].filter(Boolean).join(sep)
-  const n = t('filter.nMinors', { n: partial.reduce((a, p) => a + p.picked.length, 0) })
-  return majors ? `${majors} + ${n}` : n
-}
-
-/** 一个大版本里选中的几个小版本怎么写；不连着时返回 null */
-function minorLabel(group: PatchGroup, picked: string[]): string | null {
-  if (picked.length === 1) return picked[0]
-  const all = group.minors.map((m) => m.value)
-  const idx = picked.map((v) => all.indexOf(v))
-  if (!idx.every((x, i) => i === 0 || x === idx[i - 1] + 1)) return null
-  // picked 从新到旧：最后一个最旧。最旧的是不带字母的 7.41 时，后面写完整版本号
-  const oldest = picked[picked.length - 1]
-  const newest = picked[0]
-  return oldest === group.major ? `${oldest}–${newest}` : `${oldest}–${newest.slice(group.major.length)}`
 }
 
 /**
