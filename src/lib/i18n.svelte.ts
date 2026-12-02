@@ -53,8 +53,8 @@ const zh = {
   'dialog.resubscribing': '正在重新订阅',
   'dialog.unsubscribed': '已取消订阅 {n} 条指南',
   'dialog.resubscribed': '已重新订阅 {n} 条指南',
-  'dialog.unsubscribedPartial': '取消了 {ok} 条，{fail} 条没成功',
-  'dialog.resubscribedPartial': '重新订阅了 {ok} 条，{fail} 条没成功',
+  'dialog.unsubscribedPartial': '已取消订阅 {ok} 条，{fail} 条未成功',
+  'dialog.resubscribedPartial': '已重新订阅 {ok} 条，{fail} 条未成功',
   'dialog.error': '操作失败',
 
   'confirm.more': '…等共 {n} 条',
@@ -176,8 +176,8 @@ const en: Record<Key, string> = {
   'dialog.resubscribing': 'Resubscribing',
   'dialog.unsubscribed': 'Unsubscribed from {n} guides',
   'dialog.resubscribed': 'Resubscribed to {n} guides',
-  'dialog.unsubscribedPartial': 'Unsubscribed {ok}, {fail} failed',
-  'dialog.resubscribedPartial': 'Resubscribed {ok}, {fail} failed',
+  'dialog.unsubscribedPartial': 'Unsubscribed from {ok} guides, {fail} failed',
+  'dialog.resubscribedPartial': 'Resubscribed to {ok} guides, {fail} failed',
   'dialog.error': 'Something went wrong',
 
   'confirm.more': '…{n} in total',
