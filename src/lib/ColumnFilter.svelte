@@ -127,7 +127,7 @@
             <div class="row">
               <label class="opt">
                 <input type="checkbox" checked={!hidden.has(o.value)} onchange={() => toggle(o.value)} />
-                <span class="v" class:blank={!o.value}>{o.value ? o.label : t('facet.blank')}</span>
+                <span class="v" class:blank={!o.value}>{o.value ? o.label : '—'}</span>
                 <span class="c num">{o.count}</span>
               </label>
               <!-- 鼠标移上去才出现，点一下只看这一个 -->
