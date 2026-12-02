@@ -5,10 +5,12 @@ import {
   inVersions,
   NO_VERSION,
   matchesKeyword,
+  patchGroups,
   patchMajor,
-  patchMajors,
   rangeIds,
+  versionSummary,
 } from './filters'
+import { setLang } from './i18n.svelte'
 import type { Guide } from './types'
 
 const NOW = 1_800_000_000
@@ -49,11 +51,11 @@ describe('patchMajor / compareMajor', () => {
 })
 
 describe('inVersions', () => {
-  const v = new Set(['7.40', '7.9'])
-  it('只算选中的大版本', () => {
+  const v = new Set(['7.40c', '7.41'])
+  it('按小版本算', () => {
     expect(inVersions(guide(1, { patch: '7.40c' }), v)).toBe(true)
-    expect(inVersions(guide(1, { patch: '7.9' }), v)).toBe(true)
-    expect(inVersions(guide(1, { patch: '7.39' }), v)).toBe(false)
+    expect(inVersions(guide(1, { patch: '7.40b' }), v)).toBe(false)
+    expect(inVersions(guide(1, { patch: '7.41' }), v)).toBe(true)
     expect(inVersions(guide(1, { patch: '7.41f' }), v)).toBe(false)
   })
   it('没有版本号的只在选了“无版本”时算进来', () => {
@@ -73,29 +75,72 @@ describe('matchesKeyword', () => {
   })
 })
 
-describe('patchMajors', () => {
-  it('大版本从新到旧，带数量，跳过没有版本号的', () => {
-    const gs = [guide(1, { patch: '7.42a' }), guide(2, { patch: '7.9' }), guide(3, { patch: '7.42' }), guide(4, { patch: null })]
-    expect(patchMajors(gs)).toEqual([
-      { value: '7.42', count: 2 },
-      { value: '7.9', count: 1 },
+describe('patchGroups', () => {
+  it('按大版本分组，从新到旧；小版本从新到旧，没写字母的放最后；跳过没有版本号的', () => {
+    const gs = ['7.42a', '7.9', '7.42', '7.42c', '7.42a', null].map((p, i) => guide(i, { patch: p }))
+    expect(patchGroups(gs)).toEqual([
+      {
+        major: '7.42',
+        count: 4,
+        minors: [
+          { value: '7.42c', count: 1 },
+          { value: '7.42a', count: 2 },
+          { value: '7.42', count: 1 },
+        ],
+      },
+      { major: '7.9', count: 1, minors: [{ value: '7.9', count: 1 }] },
     ])
   })
 })
 
 describe('defaultVersions', () => {
   const gs = (...patches: (string | null)[]) => patches.map((p, i) => guide(i, { patch: p }))
-  it('最新版本出到 b 以后：除最新版本外都清理', () => {
-    expect(defaultVersions(gs('7.42b', '7.42a', '7.41f', '7.40c', null))).toEqual({ versions: ['7.41', '7.40'], keptPrevious: false })
+  it('最新版本出到 b 以后：除最新版本外都清理，小版本全选', () => {
+    expect(defaultVersions(gs('7.42b', '7.42a', '7.41f', '7.41', '7.40c', null))).toEqual({
+      versions: ['7.41f', '7.41', '7.40c'],
+      keptPrevious: false,
+    })
   })
   it('最新版本还只有 a：上一个版本也保留', () => {
-    expect(defaultVersions(gs('7.42a', '7.42', '7.41f', '7.40c', '7.37'))).toEqual({ versions: ['7.40', '7.37'], keptPrevious: true })
+    expect(defaultVersions(gs('7.42a', '7.42', '7.41f', '7.40c', '7.37'))).toEqual({ versions: ['7.40c', '7.37'], keptPrevious: true })
   })
   it('只有两个版本且最新的刚出：先都不清理', () => {
     expect(defaultVersions(gs('7.42a', '7.41f'))).toEqual({ versions: [], keptPrevious: true })
   })
   it('只有一个版本：不清理', () => {
     expect(defaultVersions(gs('7.42a', null))).toEqual({ versions: [], keptPrevious: false })
+  })
+})
+
+describe('versionSummary', () => {
+  setLang('zh')
+  const groups = patchGroups(
+    ['7.42a', '7.42', '7.41f', '7.41e', '7.41d', '7.41c', '7.41b', '7.41a', '7.40c', '7.39', '7.38b', '7.38a'].map((p, i) =>
+      guide(i, { patch: p }),
+    ),
+  )
+  const sum = (...v: string[]) => versionSummary(groups, new Set(v))
+  it('只选整个大版本：和原来一样', () => {
+    expect(sum()).toBe('')
+    expect(sum('7.40c', '7.39', '7.38b', '7.38a')).toBe('7.40 及更早')
+    expect(sum('7.40c', '7.38b', '7.38a')).toBe('7.38、7.40')
+    expect(sum('7.38b', '7.38a')).toBe('7.38')
+  })
+  it('一部分小版本：连着的写成范围，单个直接写', () => {
+    expect(sum('7.40c', '7.39', '7.38b', '7.38a', '7.41d', '7.41c', '7.41b', '7.41a')).toBe('7.40 及更早、7.41a–d')
+    expect(sum('7.41a')).toBe('7.41a')
+    expect(sum('7.42')).toBe('7.42（未注明）')
+    expect(sum('7.41a', '7.42a')).toBe('7.41a、7.42a')
+  })
+  it('太零散时写小版本的个数', () => {
+    expect(sum('7.40c', '7.39', '7.38b', '7.38a', '7.41f', '7.41a')).toBe('7.40 及更早 + 2 个小版本')
+    expect(sum('7.41a', '7.42a', '7.38a')).toBe('3 个小版本')
+    expect(sum('7.42a', '7.42', '7.41a')).toBe('7.42、7.41a')
+  })
+  it('英文', () => {
+    setLang('en')
+    expect(sum('7.40c', '7.39', '7.38b', '7.38a', '7.41b', '7.41a')).toBe('7.40 and earlier, 7.41a–b')
+    setLang('zh')
   })
 })
 

@@ -3,7 +3,7 @@ import type { BatchOutcome, CacheFile, Guide, ItemResult, Progress } from './typ
 
 const HEROES = ['Lion', 'Pudge', 'Ogre Magi', 'Bloodseeker', 'Dark Willow', 'Earthshaker', 'Silencer', 'Windranger', 'Zeus', 'Medusa', 'Anti-Mage']
 const LANGS = ['english', 'russian', 'schinese', 'english', 'russian', 'ukrainian']
-const PATCHES = ['7.42a', '7.42a', '7.41f', '7.41c', '7.37e', '7.32c', '7.26c', null]
+const PATCHES = ['7.42a', '7.42a', '7.41f', '7.41c', '7.42', '7.41a', '7.37e', '7.32c', '7.26c', null]
 const ROLES = ['core', 'support', 'offlane', 'core', 'roamer', 'Лідер', null]
 const AUTHORS = ['ImmortalFaith', 'HANEY', 'Ueio', 'GreyShark', null]
 
