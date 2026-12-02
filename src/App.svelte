@@ -462,14 +462,7 @@
         <p class="warn">{t('report.aborted', { r: r.outcome.aborted })}</p>
       {/if}
       {#if failed.length > 0}
-        <ul class="failures">
-          {#each failed as f (f.id)}
-            <li>
-              <span class="title" title={r.guides.get(f.id)?.title}>{r.guides.get(f.id)?.title ?? f.id}</span>
-              <span class="reason">{f.error ?? t('report.unknownError')}</span>
-            </li>
-          {/each}
-        </ul>
+        <!-- 正文不列指南，只说怎么处理没成功的 -->
         <p class="muted">{t(r.kind === 'unsubscribe' ? 'report.failedNote' : 'report.failedNoteResub')}</p>
       {/if}
       {#if r.outcome.refreshError}
@@ -664,7 +657,7 @@
 
   /* 对话框里的内容 */
   :global(dialog) p { margin: 0 0 10px; }
-  .preview, .failures {
+  .preview {
     margin: 0 0 14px;
     padding: 8px 12px;
     list-style: none;
@@ -678,12 +671,4 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .failures { max-height: 200px; overflow-y: auto; }
-  .failures li {
-    display: flex;
-    gap: 12px;
-    padding: 3px 0;
-  }
-  .failures .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .failures .reason { flex-shrink: 0; color: var(--danger-text); font-size: 12px; }
 </style>

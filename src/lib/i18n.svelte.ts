@@ -69,7 +69,6 @@ const zh = {
   'report.undoHint': '关掉后就不能撤销了。',
   'report.backInList': '它们已经回到列表里了。',
   'report.refreshError': '操作后刷新列表失败（{e}），列表是根据结果推算的，建议稍后手动刷新。',
-  'report.unknownError': '未知错误',
   'report.undo': '撤销',
   'common.ok': '好的',
 
@@ -193,7 +192,6 @@ const en: Record<Key, string> = {
   'report.undoHint': 'Once you close this, it can’t be undone.',
   'report.backInList': 'They’re back in your list.',
   'report.refreshError': 'Couldn’t reload the list afterwards ({e}). The list shown is estimated from the results; refresh later to be sure.',
-  'report.unknownError': 'Unknown error',
   'report.undo': 'Undo',
   'common.ok': 'OK',
 
