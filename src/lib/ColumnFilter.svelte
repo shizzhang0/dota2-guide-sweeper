@@ -60,11 +60,6 @@
     onChange([...next])
   }
 
-  /** 只看这一个：其余的都取消勾选 */
-  function only(value: string) {
-    onChange(options.map((o) => o.value).filter((v) => v !== value))
-  }
-
   /** 全选：（搜索结果里的）都勾上了就全部取消，否则全部勾上 */
   function toggleAll() {
     const next = new Set(hidden)
@@ -124,20 +119,16 @@
         <div class="sep" aria-hidden="true"></div>
         <div class="list">
           {#each matched as o (o.value)}
-            <div class="row">
-              <label class="opt">
-                <input type="checkbox" checked={!hidden.has(o.value)} onchange={() => toggle(o.value)} />
-                {#if o.value}
-                  <span class="v">{o.label}</span>
-                {:else}
-                  <!-- 没有值：和表格里一样画一条横线（见 app.css 的 .dash） -->
-                  <span class="dash" aria-label="—"></span>
-                {/if}
-                <span class="c num">{o.count}</span>
-              </label>
-              <!-- 鼠标移上去才出现，点一下只看这一个 -->
-              <button type="button" class="only" onclick={() => only(o.value)}>{t('facet.only')}</button>
-            </div>
+            <label class="opt">
+              <input type="checkbox" checked={!hidden.has(o.value)} onchange={() => toggle(o.value)} />
+              {#if o.value}
+                <span class="v">{o.label}</span>
+              {:else}
+                <!-- 没有值：和表格里一样画一条横线（见 app.css 的 .dash） -->
+                <span class="dash" aria-label="—"></span>
+              {/if}
+              <span class="c num">{o.count}</span>
+            </label>
           {/each}
         </div>
       {:else}
@@ -194,22 +185,6 @@
     cursor: pointer;
   }
   .opt:hover { background: var(--hover); }
-  .row { position: relative; }
-  .only {
-    position: absolute;
-    top: 50%;
-    right: 6px;
-    transform: translateY(-50%);
-    display: none;
-    padding: 1px 6px;
-    border: 1px solid var(--line);
-    border-radius: 2px;
-    background: var(--raised);
-    color: var(--gold);
-    font-size: 12px;
-  }
-  .row:hover .only, .only:focus-visible { display: block; }
-  .only:hover { border-color: var(--gold); }
   .v { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .opt.all .v { color: var(--muted); font-size: 13px; }
   .c { margin-left: auto; padding-left: 16px; color: var(--muted); font-size: 13px; }

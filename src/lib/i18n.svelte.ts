@@ -103,7 +103,6 @@ const zh = {
   'facet.search': '搜英雄',
   'facet.noOption': '没有匹配的',
   'facet.clear': '清除筛选',
-  'facet.only': '只看这个',
 
   'col.patch': '版本',
   'col.hero': '英雄',
@@ -226,7 +225,6 @@ const en: Record<Key, string> = {
   'facet.search': 'Search heroes',
   'facet.noOption': 'No matches',
   'facet.clear': 'Clear filter',
-  'facet.only': 'Only',
 
   'col.patch': 'Patch',
   'col.hero': 'Hero',
