@@ -76,7 +76,7 @@ describe('matchesKeyword', () => {
 })
 
 describe('patchGroups', () => {
-  it('按大版本分组，从新到旧；小版本从新到旧，没写字母的放最后；跳过没有版本号的', () => {
+  it('按大版本分组，从新到旧；小版本从新到旧，不带字母的最旧、放最后；跳过没有版本号的', () => {
     const gs = ['7.42a', '7.9', '7.42', '7.42c', '7.42a', null].map((p, i) => guide(i, { patch: p }))
     expect(patchGroups(gs)).toEqual([
       {
@@ -129,13 +129,20 @@ describe('versionSummary', () => {
   it('一部分小版本：连着的写成范围，单个直接写', () => {
     expect(sum('7.40c', '7.39', '7.38b', '7.38a', '7.41d', '7.41c', '7.41b', '7.41a')).toBe('7.40 及更早、7.41a–d')
     expect(sum('7.41a')).toBe('7.41a')
-    expect(sum('7.42')).toBe('7.42（未注明）')
+    expect(sum('7.42')).toBe('7.42')
+    expect(sum('7.42a', '7.42', '7.39')).toBe('7.39、7.42')
     expect(sum('7.41a', '7.42a')).toBe('7.41a、7.42a')
   })
   it('太零散时写小版本的个数', () => {
     expect(sum('7.40c', '7.39', '7.38b', '7.38a', '7.41f', '7.41a')).toBe('7.40 及更早 + 2 个小版本')
     expect(sum('7.41a', '7.42a', '7.38a')).toBe('3 个小版本')
     expect(sum('7.42a', '7.42', '7.41a')).toBe('7.42、7.41a')
+    expect(sum('7.41f', '7.41d')).toBe('2 个小版本')
+  })
+  it('从不带字母的版本开始连着选：写完整版本号', () => {
+    const g = patchGroups(['7.40c', '7.40b', '7.40a', '7.40'].map((p, i) => guide(i, { patch: p })))
+    expect(versionSummary(g, new Set(['7.40b', '7.40a', '7.40']))).toBe('7.40–7.40b')
+    expect(versionSummary(g, new Set(['7.40c', '7.40b']))).toBe('7.40b–c')
   })
   it('英文', () => {
     setLang('en')

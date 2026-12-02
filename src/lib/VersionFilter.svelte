@@ -132,11 +132,7 @@
             {#each g.minors as m (m.value)}
               <label class="opt sub">
                 <input type="checkbox" checked={versions.has(m.value)} onchange={() => toggle(m.value)} />
-                {#if m.value === g.major}
-                  <span class="v none">{t('filter.unspecified', { v: g.major })}</span>
-                {:else}
-                  <span class="v num">{m.value}</span>
-                {/if}
+                <span class="v num">{m.value}</span>
                 <span class="c num">{m.count}</span>
               </label>
             {/each}

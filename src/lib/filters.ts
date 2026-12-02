@@ -45,7 +45,7 @@ export interface Facet {
 export interface PatchGroup {
   major: string
   count: number
-  /** 从新到旧（7.41f … 7.41a）；只写了大版本、没写字母的（值就是大版本号）放最后 */
+  /** 从新到旧（7.41f … 7.41a, 7.41）；不带字母的就是大版本刚出时的那个版本，最旧，放最后 */
   minors: Facet[]
 }
 
@@ -96,7 +96,8 @@ export function defaultVersions(guides: readonly Guide[]): DefaultVersions {
 /**
  * 版本筛选按钮上的摘要（不含“无版本”）：
  * - 整个大版本都选了的：从最旧开始连着的写“x 及更早”，否则列出来，太多就写个数
- * - 只选了一部分小版本的：连着的写成“7.41a–d”，单个写“7.41a”；太零散就写“n 个小版本”
+ * - 只选了一部分小版本的：连着的写成“7.41a–d”（从 7.41 开始的写“7.41–7.41c”），单个直接写；
+ *   太零散就写“n 个小版本”
  * 什么都没选时是空字符串
  */
 export function versionSummary(groups: readonly PatchGroup[], versions: ReadonlySet<string>): string {
@@ -125,15 +126,16 @@ export function versionSummary(groups: readonly PatchGroup[], versions: Readonly
   return majors ? `${majors} + ${n}` : n
 }
 
-/** 一个大版本里选中的几个小版本怎么写；写不简短（不连着、含“未注明”）时返回 null */
+/** 一个大版本里选中的几个小版本怎么写；不连着时返回 null */
 function minorLabel(group: PatchGroup, picked: string[]): string | null {
-  if (picked.length === 1) return picked[0] === group.major ? t('filter.unspecified', { v: group.major }) : picked[0]
-  if (picked.includes(group.major)) return null
-  const lettered = group.minors.map((m) => m.value).filter((v) => v !== group.major)
-  const idx = picked.map((v) => lettered.indexOf(v))
+  if (picked.length === 1) return picked[0]
+  const all = group.minors.map((m) => m.value)
+  const idx = picked.map((v) => all.indexOf(v))
   if (!idx.every((x, i) => i === 0 || x === idx[i - 1] + 1)) return null
-  // picked 从新到旧：最后一个最旧
-  return `${picked[picked.length - 1]}–${picked[0].slice(group.major.length)}`
+  // picked 从新到旧：最后一个最旧。最旧的是不带字母的 7.41 时，后面写完整版本号
+  const oldest = picked[picked.length - 1]
+  const newest = picked[0]
+  return oldest === group.major ? `${oldest}–${newest}` : `${oldest}–${newest.slice(group.major.length)}`
 }
 
 /**
