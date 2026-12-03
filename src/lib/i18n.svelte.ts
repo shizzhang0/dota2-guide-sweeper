@@ -137,7 +137,7 @@ const en: Record<Key, string> = {
   'toolbar.refresh': 'Refresh',
   'toolbar.refreshing': 'Refreshing…',
 
-  'bar.total': '{n} guides',
+  'bar.total': '{n} {n:guide|guides}',
   'bar.selected': '{n} selected',
   'bar.deselect': 'Clear selection',
   'bar.unsubscribe': 'Unsubscribe',
@@ -146,7 +146,7 @@ const en: Record<Key, string> = {
   'empty.noMatch': 'No guides match your search',
   'empty.noFilterMatch': 'No guides match the filters',
   'empty.noVersion': 'Pick patches with the filter next to “Patch”',
-  'empty.noneInRange': 'No guides in these versions',
+  'empty.noneInRange': 'No guides in these patches',
   'empty.loading': 'Loading your last list…',
   'empty.none.title': 'No subscribed guides',
   'empty.none.body': 'All clean. If you subscribe to new guides in the game, come back and refresh.',
@@ -169,14 +169,14 @@ const en: Record<Key, string> = {
   'progress.verify': 'Checking results: {text}',
   'progress.noDota': 'Don’t launch Dota 2 until this finishes.',
 
-  'dialog.confirm': 'Unsubscribe from {n} guides?',
+  'dialog.confirm': 'Unsubscribe from {n} {n:guide|guides}?',
   'dialog.refreshing': 'Refreshing list',
   'dialog.unsubscribing': 'Unsubscribing',
   'dialog.resubscribing': 'Resubscribing',
-  'dialog.unsubscribed': 'Unsubscribed from {n} guides',
-  'dialog.resubscribed': 'Resubscribed to {n} guides',
-  'dialog.unsubscribedPartial': 'Unsubscribed from {ok} guides, {fail} failed',
-  'dialog.resubscribedPartial': 'Resubscribed to {ok} guides, {fail} failed',
+  'dialog.unsubscribed': 'Unsubscribed from {n} {n:guide|guides}',
+  'dialog.resubscribed': 'Resubscribed to {n} {n:guide|guides}',
+  'dialog.unsubscribedPartial': 'Unsubscribed from {ok} {ok:guide|guides}, {fail} failed',
+  'dialog.resubscribedPartial': 'Resubscribed to {ok} {ok:guide|guides}, {fail} failed',
   'dialog.error': 'Something went wrong',
 
   'confirm.undoNote': 'You can undo this from the results. Once the results are closed, it can’t be undone.',
@@ -211,12 +211,12 @@ const en: Record<Key, string> = {
 
   'filter.button': 'Filter patches',
   'filter.buttonChanged': 'Filter patches (changed from default)',
-  'filter.unknown': 'No version',
+  'filter.unknown': 'No patch',
   'filter.expand': 'Show {v} minor patches',
   'filter.collapse': 'Hide {v} minor patches',
   'filter.newest': 'Latest',
   'filter.reset': 'Reset',
-  'filter.menuLabel': 'Versions to clean up',
+  'filter.menuLabel': 'Patches to clean up',
   'facet.hero': 'Filter heroes',
   'facet.role': 'Filter roles',
   'facet.language': 'Filter languages',
@@ -276,17 +276,31 @@ export function setLang(l: Lang) {
   }
 }
 
+/**
+ * 英文的单复数：{n:guide|guides} 按参数 n 是不是 1 选前一个或后一个词（数字本身另外写 {n}）。
+ * 中文用不到。
+ */
+const PLACEHOLDER = /\{(\w+)(?::([^|}]*)\|([^}]*))?\}/g
+
+function fill(s: string, params: Record<string, string | number>, keep?: string): string {
+  return s.replace(PLACEHOLDER, (m, name: string, one?: string, many?: string) => {
+    if (!(name in params)) return m
+    if (one !== undefined) return Number(params[name]) === 1 ? one : (many ?? '')
+    return name === keep ? m : String(params[name])
+  })
+}
+
 /** 取当前语言的文字，{name} 换成 params 里的值 */
 export function t(key: Key, params: Record<string, string | number> = {}): string {
-  return MESSAGES[current][key].replace(/\{(\w+)\}/g, (m, name) => (name in params ? String(params[name]) : m))
+  return fill(MESSAGES[current][key], params)
 }
 
 /**
  * 把带 {n} 的文字拆成数字前后两段，界面里给数字单独加粗：
  * “共 {n} 条” → ['共 ', ' 条']，“{n} guides” → ['', ' guides']
  */
-export function tAround(key: Key, name = 'n'): [string, string] {
-  const s = MESSAGES[current][key]
+export function tAround(key: Key, params: Record<string, string | number>, name = 'n'): [string, string] {
+  const s = fill(MESSAGES[current][key], params, name)
   const i = s.indexOf(`{${name}}`)
   return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + name.length + 2)]
 }

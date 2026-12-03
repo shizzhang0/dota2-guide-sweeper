@@ -398,10 +398,10 @@
         <div class="actionbar" class:active={selected.size > 0}>
           <div class="summary">
             {#if selected.size === 0}
-              {@const [pre, post] = tAround('bar.total')}
+              {@const [pre, post] = tAround('bar.total', { n: shown.length })}
               {pre}<strong class="num">{shown.length}</strong>{post}
             {:else}
-              {@const [pre, post] = tAround('bar.selected')}
+              {@const [pre, post] = tAround('bar.selected', { n: selected.size })}
               {pre}<strong class="num">{selected.size}</strong>{post}
             {/if}
           </div>
