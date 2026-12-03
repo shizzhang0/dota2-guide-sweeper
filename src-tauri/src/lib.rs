@@ -196,8 +196,10 @@ async fn resubscribe(
             (c, None)
         }
         Err(e) => {
+            // 拉列表失败：返回旧缓存，界面按结果把订阅回来的补上。
+            // 旧缓存也读不了时返回空列表（界面会改用自己手上的列表），不能因此把已经做完的结果丢掉
             let empty = CacheFile { fetched_at: 0, account: None, guides: Vec::new() };
-            let c = cache::load(&app)?.unwrap_or(empty);
+            let c = cache::load(&app).ok().flatten().unwrap_or(empty);
             (c, Some(e.message))
         }
     };

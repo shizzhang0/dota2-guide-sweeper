@@ -4,9 +4,15 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+/// 系统自带的 tasklist.exe。用完整路径，免得当前目录或 PATH 里有同名程序被误调用。
+fn tasklist_exe() -> PathBuf {
+    let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    root.join("System32").join("tasklist.exe")
+}
+
 /// 某个进程是否在运行（按映像名，如 "steam.exe"）。用 tasklist，不弹控制台窗口。
 pub fn process_running(image: &str) -> bool {
-    let mut cmd = Command::new("tasklist");
+    let mut cmd = Command::new(tasklist_exe());
     cmd.args(["/FI", &format!("IMAGENAME eq {image}"), "/NH", "/FO", "CSV"]);
     #[cfg(windows)]
     {

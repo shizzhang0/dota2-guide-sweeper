@@ -5,10 +5,10 @@ dist/
 # Rust 构建产物
 **/target/
 
-# Steam 运行库（构建时从 steamworks-sys 复制，不入库）
+# Steam 运行库：现在编进 exe（见 src-tauri/build.rs），早期构建会复制一份到项目里，不入库
 steam_api64.dll
 
-# 本地导出的订阅列表（个人数据）
+# 早期版本导出的订阅列表（个人数据）
 subscriptions.json
 
 # 编辑器 / 工具

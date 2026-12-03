@@ -65,7 +65,7 @@ Steam 网页上只能一条条取消订阅指南。几个大版本过去，订�
 - 界面进程**从不连接 Steam**。只有刷新列表、取消订阅这些操作时，才以 `--steam-worker` 参数启动同一个 exe 作为子进程，
   做完立刻退出。原因：程序连着 Steam 期间，Steam 会认为 Dota 2 在运行，此时启动不了 Dota 2。
 - 数据存在 `%APPDATA%\io.github.shizzhang0.dota2-guide-sweeper\`：
-  `cache.json` 是上次拉取的列表，`steam_api64.dll` 是第一次连 Steam 时从 exe 里解压出来的。旧版本留下的 `backups\` 文件夹和 `whitelist.json` 已经不用了，可以删掉。
+  `cache.json` 是上次拉取的列表，`steam-<哈希>\steam_api64.dll` 是第一次连 Steam 时从 exe 里解压出来的（新版本的工具附带的 dll 不同时，会解压到新文件夹，并删掉旧的）。旧版本留下的 `backups\` 文件夹和 `whitelist.json` 已经不用了，可以删掉。
 - 批量取消的流程：逐条取消（失败自动重试 2 次）→ 重新拉列表核对每一条是否真的取消了。
   Steam 中途断开、或连续 3 条失败时会停下，剩下的不动。
 - 列表记着所属的 Steam 账号；当前登录的账号对不上时拒绝执行，防止切换账号后误操作。

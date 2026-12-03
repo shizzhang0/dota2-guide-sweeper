@@ -49,4 +49,6 @@ fn embed_steam_dll() {
     // 延迟加载需要 MSVC 自带的 delayimp.lib
     println!("cargo:rustc-link-arg=delayimp.lib");
     println!("cargo:rerun-if-changed={}", dll.display());
+    // steamworks 升级后 dll 换了位置，上面那行只盯着旧路径；盯住 Cargo.lock 才会重新找一次
+    println!("cargo:rerun-if-changed=Cargo.lock");
 }

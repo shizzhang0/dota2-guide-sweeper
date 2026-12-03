@@ -20,6 +20,9 @@
   } = $props()
 
   let dialog: HTMLDialogElement
+  /** 同时可能叠着两个框（比如确认退出叠在进度上），标题 id 要各不相同 */
+  const uid = $props.id()
+  const titleId = `${uid}-title`
 
   // 不用 showModal()，免得标题栏也被挡住（见 modals.svelte.ts）
   let entry: ReturnType<typeof trackModal> | null = null
@@ -46,8 +49,8 @@
 
 <!-- 遮罩从标题栏下面开始，标题栏一直能拖动、最小化、关闭 -->
 <div class="backdrop" aria-hidden="true"></div>
-<dialog bind:this={dialog} class:wide aria-modal="true" aria-labelledby="modal-title">
-  <h2 id="modal-title">{title}</h2>
+<dialog bind:this={dialog} class:wide aria-modal="true" aria-labelledby={titleId}>
+  <h2 id={titleId}>{title}</h2>
   <div class="content">{@render children()}</div>
   {#if actions}
     <div class="actions">{@render actions()}</div>
