@@ -7,9 +7,13 @@
 export type Lang = 'zh' | 'en'
 
 const zh = {
-  'app.brand': '指南订阅清理',
+  'app.brand': 'Dota 2 指南订阅清理',
   'app.refreshedAgo': '{ago}刷新',
   'app.langLabel': '界面语言',
+  'window.minimize': '最小化',
+  'window.maximize': '最大化',
+  'window.restore': '还原',
+  'window.close': '关闭',
 
   'toolbar.search': '搜索标题、作者或英雄',
   'toolbar.refreshTitle': '从 Steam 重新读取订阅列表',
@@ -128,9 +132,13 @@ const zh = {
 type Key = keyof typeof zh
 
 const en: Record<Key, string> = {
-  'app.brand': 'Guide Sweeper',
+  'app.brand': 'Dota 2 Guide Sweeper',
   'app.refreshedAgo': 'Refreshed {ago}',
   'app.langLabel': 'Language',
+  'window.minimize': 'Minimize',
+  'window.maximize': 'Maximize',
+  'window.restore': 'Restore',
+  'window.close': 'Close',
 
   'toolbar.search': 'Search title, author or hero',
   'toolbar.refreshTitle': 'Reload your subscriptions from Steam',

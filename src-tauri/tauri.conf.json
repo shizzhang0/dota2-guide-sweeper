@@ -12,12 +12,13 @@
   "app": {
     "windows": [
       {
-        "title": "dota2 guide sweeper",
+        "title": "Dota 2 Guide Sweeper",
         "width": 1120,
         "height": 720,
         "minWidth": 1000,
         "minHeight": 560,
         "resizable": true,
+        "decorations": false,
         "fullscreen": false,
         "theme": "Dark",
         "backgroundColor": "#13171d"

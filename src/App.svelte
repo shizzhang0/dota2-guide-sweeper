@@ -4,6 +4,8 @@
   import GuideTable from './lib/GuideTable.svelte'
   import Modal from './lib/Modal.svelte'
   import SteamDialog from './lib/SteamDialog.svelte'
+  import WindowControls from './lib/WindowControls.svelte'
+  import { modals } from './lib/modals.svelte'
   import ColumnFilter from './lib/ColumnFilter.svelte'
   import VersionFilter from './lib/VersionFilter.svelte'
   import {
@@ -332,7 +334,9 @@
 </script>
 
 <main>
-  <header>
+  <!-- 窗口没有系统标题栏（tauri.conf.json 里 decorations: false），这一条就是标题栏：
+       空白处和文字都能拖动窗口、双击最大化，按钮除外 -->
+  <header data-tauri-drag-region="deep">
     <div class="brand">
       <img src={logo} alt="" width="26" height="26" />
       <span>{t('app.brand')}</span>
@@ -348,11 +352,15 @@
       </div>
     {/if}
     <div class="grow"></div>
-    <div class="lang" role="group" aria-label={t('app.langLabel')}>
+    <div class="lang" role="group" aria-label={t('app.langLabel')} inert={modals.open}>
       <button type="button" aria-pressed={lang() === 'zh'} onclick={() => switchLang('zh')}>中文</button>
       <button type="button" aria-pressed={lang() === 'en'} onclick={() => switchLang('en')}>EN</button>
     </div>
+    <WindowControls />
   </header>
+
+  <!-- 有对话框时挡住下面的页面（对话框不是 showModal 打开的，见 lib/modals.svelte.ts） -->
+  <div class="page" inert={modals.open}>
 
   {#if cache && guides.length > 0}
     <div class="body" inert={busy !== null}>
@@ -433,6 +441,7 @@
       {/if}
     </div>
   {/if}
+  </div>
 </main>
 
 {#if dialog}
@@ -507,8 +516,10 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 52px; /* 右边没有按钮，固定高度 */
-    padding: 11px 20px;
+    height: var(--titlebar-h);
+    flex-shrink: 0;
+    padding: 0 0 0 20px;
+    user-select: none;
     border-bottom: 1px solid var(--line);
     background: var(--surface);
   }
@@ -520,6 +531,12 @@
     font-weight: 700;
   }
   .brand img { display: block; }
+  .page {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
   .acct {
     display: flex;
     align-items: center;
@@ -531,7 +548,7 @@
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--fresh); }
   .sep-dot { color: var(--faint); }
   /* 右上角切换语言 */
-  .lang { display: flex; }
+  .lang { display: flex; margin-right: 12px; }
   .lang button {
     padding: 3px 10px;
     font-size: 12.5px;
