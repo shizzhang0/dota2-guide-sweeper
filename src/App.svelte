@@ -398,10 +398,10 @@
         <div class="actionbar" class:active={selected.size > 0}>
           <div class="summary">
             {#if selected.size === 0}
-              {@const [pre, post] = tAround('bar.total')}
+              {@const [pre, post] = tAround('bar.total', { n: shown.length })}
               {pre}<strong class="num">{shown.length}</strong>{post}
             {:else}
-              {@const [pre, post] = tAround('bar.selected')}
+              {@const [pre, post] = tAround('bar.selected', { n: selected.size })}
               {pre}<strong class="num">{selected.size}</strong>{post}
             {/if}
           </div>
@@ -473,14 +473,14 @@
 
     {#snippet actions()}
       {#if dialog === 'confirm' && confirm}
-        <!-- 默认焦点给“先不了”，免得回车直接取消订阅 -->
+        <!-- 默认焦点给“返回”，免得回车直接取消订阅 -->
         <button type="button" onclick={() => (confirm = null)} use:focusOnMount>{t('confirm.cancel')}</button>
         <button type="button" class="danger" onclick={doUnsubscribe}>{t('action.unsubscribe', { n: confirm.guides.length })}</button>
       {:else if dialog === 'report' && report}
         {#if report.kind === 'unsubscribe' && okCount > 0}
           <button type="button" onclick={undoReport}>{t('report.undo')}</button>
         {/if}
-        <!-- 默认焦点给“好的”，免得回车误触撤销 -->
+        <!-- 默认焦点给“确定”，免得回车误触撤销 -->
         <button type="button" class="primary" onclick={() => (report = null)} use:focusOnMount>{t('common.ok')}</button>
       {:else if dialog === 'error'}
         <button type="button" class="primary" onclick={() => (error = null)} use:focusOnMount>{t('common.ok')}</button>

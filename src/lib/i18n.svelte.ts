@@ -11,8 +11,8 @@ const zh = {
   'app.refreshedAgo': '{ago}刷新',
   'app.langLabel': '界面语言',
 
-  'toolbar.search': '搜标题、作者或英雄',
-  'toolbar.refreshTitle': '重新从 Steam 拉一遍订阅',
+  'toolbar.search': '搜索标题、作者或英雄',
+  'toolbar.refreshTitle': '从 Steam 重新读取订阅列表',
   'toolbar.refresh': '刷新',
   'toolbar.refreshing': '正在刷新…',
 
@@ -22,13 +22,13 @@ const zh = {
   'bar.unsubscribe': '取消订阅',
   'bar.unsubscribeN': '取消订阅 {n} 条',
 
-  'empty.noMatch': '没搜到相关的指南',
+  'empty.noMatch': '没有找到相关指南',
   'empty.noFilterMatch': '没有符合筛选条件的指南',
-  'empty.noVersion': '先点“版本”旁边的漏斗选版本',
+  'empty.noVersion': '请点击“版本”旁的筛选按钮选择版本',
   'empty.noneInRange': '这些版本下没有指南',
   'empty.loading': '正在读取上次的列表…',
   'empty.none.title': '没有订阅任何指南',
-  'empty.none.body': '已经清理干净了。在游戏里订阅了新指南后，可以再刷新看看。',
+  'empty.none.body': '已全部清理。在游戏中订阅新指南后，可重新刷新。',
   'empty.none.button': '重新刷新',
   'empty.first.title': '先从 Steam 读取订阅',
   'empty.first.body': '工具只在刷新和取消订阅时短暂连接 Steam，其余时间不影响启动 Dota 2。',
@@ -60,29 +60,29 @@ const zh = {
   'confirm.undoNote': '完成后可在结果中撤销，关闭结果后将无法撤销。',
   'confirm.duration': '预计耗时{d}，期间工具会占用 Steam 连接，无法启动 Dota 2。',
   'confirm.dota': 'Dota 2 正在运行，游戏内的指南列表可能需要重启游戏后才会更新。',
-  'confirm.cancel': '先不了',
+  'confirm.cancel': '返回',
 
-  'report.aborted': '中途停止了：{r}。没做完的条目没有改动，确认 Steam 正常后可以重新选中再试。',
+  'report.aborted': '操作已中止：{r}。未处理的指南保持不变，请确认 Steam 正常后重新选择并重试。',
   'report.failedNote': '未成功的指南仍在订阅中，可稍后重试。',
   'report.failedNoteResub': '未成功的指南尚未恢复订阅，可在游戏中重新订阅。',
   'report.undoHint': '关闭后将无法撤销。',
   'report.backInList': '指南已恢复到列表中。',
-  'report.refreshError': '操作后刷新列表失败（{e}），列表是根据结果推算的，建议稍后手动刷新。',
+  'report.refreshError': '操作完成后刷新列表失败（{e}）。当前列表根据操作结果推算，建议稍后手动刷新。',
   'report.undo': '撤销',
-  'common.ok': '好的',
+  'common.ok': '确定',
 
   'steam.title': '需要先打开 Steam',
-  'steam.notRunningAction': '“{a}”要通过 Steam 客户端操作，但 Steam 现在没有运行。',
-  'steam.notRunning': '这个工具要通过 Steam 客户端读取和取消订阅，Steam 现在没有运行。',
-  'steam.continueAction': '会自动继续“{a}”',
-  'steam.continueRefresh': '会自动刷新列表',
-  'steam.hint': '点“启动 Steam”，登录好后{c}。你自己打开 Steam 也可以，这里会自动发现。',
+  'steam.notRunningAction': '“{a}”需要通过 Steam 客户端完成，但 Steam 当前未运行。',
+  'steam.notRunning': '本工具需要通过 Steam 客户端读取和取消订阅，但 Steam 当前未运行。',
+  'steam.continueAction': '将自动继续“{a}”',
+  'steam.continueRefresh': '将自动刷新列表',
+  'steam.hint': '请点击“启动 Steam”，登录后{c}。也可以手动打开 Steam，本工具会自动检测。',
   'steam.starting': '正在启动 Steam…',
   'steam.waitingLogin': '等待 Steam 登录…',
   'steam.seconds': '{n} 秒',
-  'steam.loginHint': '如果弹出了 Steam 登录窗口，请在那里登录。登录好后{c}。',
+  'steam.loginHint': '如弹出 Steam 登录窗口，请在其中登录。登录后{c}。',
   'steam.trayHint': 'Steam 启动后会自动最小化到托盘。',
-  'steam.slow': '已经等了 {m} 分钟。请看看 Steam 是否卡在登录窗口、是否处于离线模式，或者网络是否正常。',
+  'steam.slow': '已等待 {m} 分钟。请检查 Steam 是否停留在登录窗口、是否处于离线模式，以及网络是否正常。',
   'steam.quit': '退出',
   'steam.launch': '启动 Steam',
   'steam.launching': '正在启动…',
@@ -100,8 +100,8 @@ const zh = {
   'facet.language': '筛选语言',
   'facet.changed': '{name}（已筛选）',
   'facet.all': '全选',
-  'facet.search': '搜英雄',
-  'facet.noOption': '没有匹配的',
+  'facet.search': '搜索英雄',
+  'facet.noOption': '无匹配项',
   'facet.clear': '清除筛选',
 
   'col.patch': '版本',
@@ -114,8 +114,8 @@ const zh = {
   'col.upvotes': '点赞',
   'table.selectAll': '全选当前列表',
   'table.select': '选择 {t}',
-  'table.openTitle': '在浏览器里打开创意工坊页面',
-  'table.openLabel': '在浏览器里打开',
+  'table.openTitle': '在浏览器中打开创意工坊页面',
+  'table.openLabel': '在浏览器中打开',
   'table.votes': '赞 {u} / 踩 {d}',
 
   'role.core': '核心',
@@ -137,7 +137,7 @@ const en: Record<Key, string> = {
   'toolbar.refresh': 'Refresh',
   'toolbar.refreshing': 'Refreshing…',
 
-  'bar.total': '{n} guides',
+  'bar.total': '{n} {n:guide|guides}',
   'bar.selected': '{n} selected',
   'bar.deselect': 'Clear selection',
   'bar.unsubscribe': 'Unsubscribe',
@@ -146,7 +146,7 @@ const en: Record<Key, string> = {
   'empty.noMatch': 'No guides match your search',
   'empty.noFilterMatch': 'No guides match the filters',
   'empty.noVersion': 'Pick patches with the filter next to “Patch”',
-  'empty.noneInRange': 'No guides in these versions',
+  'empty.noneInRange': 'No guides in these patches',
   'empty.loading': 'Loading your last list…',
   'empty.none.title': 'No subscribed guides',
   'empty.none.body': 'All clean. If you subscribe to new guides in the game, come back and refresh.',
@@ -169,14 +169,14 @@ const en: Record<Key, string> = {
   'progress.verify': 'Checking results: {text}',
   'progress.noDota': 'Don’t launch Dota 2 until this finishes.',
 
-  'dialog.confirm': 'Unsubscribe from {n} guides?',
+  'dialog.confirm': 'Unsubscribe from {n} {n:guide|guides}?',
   'dialog.refreshing': 'Refreshing list',
   'dialog.unsubscribing': 'Unsubscribing',
   'dialog.resubscribing': 'Resubscribing',
-  'dialog.unsubscribed': 'Unsubscribed from {n} guides',
-  'dialog.resubscribed': 'Resubscribed to {n} guides',
-  'dialog.unsubscribedPartial': 'Unsubscribed from {ok} guides, {fail} failed',
-  'dialog.resubscribedPartial': 'Resubscribed to {ok} guides, {fail} failed',
+  'dialog.unsubscribed': 'Unsubscribed from {n} {n:guide|guides}',
+  'dialog.resubscribed': 'Resubscribed to {n} {n:guide|guides}',
+  'dialog.unsubscribedPartial': 'Unsubscribed from {ok} {ok:guide|guides}, {fail} failed',
+  'dialog.resubscribedPartial': 'Resubscribed to {ok} {ok:guide|guides}, {fail} failed',
   'dialog.error': 'Something went wrong',
 
   'confirm.undoNote': 'You can undo this from the results. Once the results are closed, it can’t be undone.',
@@ -211,12 +211,12 @@ const en: Record<Key, string> = {
 
   'filter.button': 'Filter patches',
   'filter.buttonChanged': 'Filter patches (changed from default)',
-  'filter.unknown': 'No version',
+  'filter.unknown': 'No patch',
   'filter.expand': 'Show {v} minor patches',
   'filter.collapse': 'Hide {v} minor patches',
   'filter.newest': 'Latest',
   'filter.reset': 'Reset',
-  'filter.menuLabel': 'Versions to clean up',
+  'filter.menuLabel': 'Patches to clean up',
   'facet.hero': 'Filter heroes',
   'facet.role': 'Filter roles',
   'facet.language': 'Filter languages',
@@ -276,17 +276,31 @@ export function setLang(l: Lang) {
   }
 }
 
+/**
+ * 英文的单复数：{n:guide|guides} 按参数 n 是不是 1 选前一个或后一个词（数字本身另外写 {n}）。
+ * 中文用不到。
+ */
+const PLACEHOLDER = /\{(\w+)(?::([^|}]*)\|([^}]*))?\}/g
+
+function fill(s: string, params: Record<string, string | number>, keep?: string): string {
+  return s.replace(PLACEHOLDER, (m, name: string, one?: string, many?: string) => {
+    if (!(name in params)) return m
+    if (one !== undefined) return Number(params[name]) === 1 ? one : (many ?? '')
+    return name === keep ? m : String(params[name])
+  })
+}
+
 /** 取当前语言的文字，{name} 换成 params 里的值 */
 export function t(key: Key, params: Record<string, string | number> = {}): string {
-  return MESSAGES[current][key].replace(/\{(\w+)\}/g, (m, name) => (name in params ? String(params[name]) : m))
+  return fill(MESSAGES[current][key], params)
 }
 
 /**
  * 把带 {n} 的文字拆成数字前后两段，界面里给数字单独加粗：
  * “共 {n} 条” → ['共 ', ' 条']，“{n} guides” → ['', ' guides']
  */
-export function tAround(key: Key, name = 'n'): [string, string] {
-  const s = MESSAGES[current][key]
+export function tAround(key: Key, params: Record<string, string | number>, name = 'n'): [string, string] {
+  const s = fill(MESSAGES[current][key], params, name)
   const i = s.indexOf(`{${name}}`)
   return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + name.length + 2)]
 }

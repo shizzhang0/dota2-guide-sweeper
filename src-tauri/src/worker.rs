@@ -120,7 +120,7 @@ fn check_account(client: &Client, expected: Option<&str>) -> Result<(), String> 
     let current = current_account(client);
     match expected {
         Some(id) if id != current.steam_id => Err(crate::tr!(
-            "Steam 当前登录的是「{}」，和列表所属的账号不一致。请先点“刷新”，确认是要操作的账号",
+            "Steam 当前登录的账号是“{}”，与列表所属账号不一致。请先点击“刷新”，确认要操作的账号。",
             "Steam is signed in as “{}”, which isn’t the account this list belongs to. Click “Refresh” first and make sure it’s the right account.",
             current.name
         )),
