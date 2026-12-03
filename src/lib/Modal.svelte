@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
+  import { trackModal } from './modals.svelte'
 
   let {
     title,
@@ -20,18 +21,26 @@
 
   let dialog: HTMLDialogElement
 
+  // 不用 showModal()，免得标题栏也被挡住（见 modals.svelte.ts）
   $effect(() => {
-    dialog.showModal()
-    return () => dialog.close()
+    const untrack = trackModal()
+    dialog.show()
+    return () => {
+      dialog.close()
+      untrack()
+    }
   })
 
-  function onCancel(e: Event) {
+  function onKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape') return
     e.preventDefault()
     if (closable) onClose()
   }
 </script>
 
-<dialog bind:this={dialog} class:wide oncancel={onCancel} aria-labelledby="modal-title">
+<!-- 遮罩从标题栏下面开始，标题栏一直能拖动、最小化、关闭 -->
+<div class="backdrop" aria-hidden="true"></div>
+<dialog bind:this={dialog} class:wide onkeydown={onKey} aria-modal="true" aria-labelledby="modal-title">
   <h2 id="modal-title">{title}</h2>
   <div class="content">{@render children()}</div>
   {#if actions}
@@ -40,9 +49,20 @@
 </dialog>
 
 <style>
+  .backdrop {
+    position: fixed;
+    inset: var(--titlebar-h) 0 0;
+    z-index: 40;
+    background: rgb(5 7 10 / 0.65);
+  }
   dialog {
+    position: fixed;
+    inset: var(--titlebar-h) 0 0;
+    z-index: 41;
+    height: fit-content;
+    margin: auto;
     width: min(520px, calc(100vw - 48px));
-    max-height: calc(100vh - 64px);
+    max-height: calc(100vh - var(--titlebar-h) - 48px);
     padding: 0;
     border: 1px solid var(--line);
     border-top: 2px solid var(--gold);
@@ -55,7 +75,6 @@
   }
   dialog:not([open]) { display: none; }
   dialog.wide { width: min(880px, calc(100vw - 48px)); }
-  dialog::backdrop { background: rgb(5 7 10 / 0.65); }
   h2 {
     margin: 0;
     padding: 18px 22px 12px;

@@ -10,6 +10,9 @@
 @import '@fontsource/barlow-semi-condensed/latin-700.css';
 
 :root {
+  /* 自己画的标题栏（App.svelte 的 header）的高度；对话框的遮罩从这下面开始 */
+  --titlebar-h: 52px;
+
   /* 底色从深到浅：凹陷（输入框）< 页面 < 面板 < 浮起（操作栏、对话框） */
   --sunken: #0f1317;
   --bg: #13171d;
