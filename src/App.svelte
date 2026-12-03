@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { isTauri } from '@tauri-apps/api/core'
+  import { getCurrentWindow } from '@tauri-apps/api/window'
   import { SvelteSet } from 'svelte/reactivity'
   import GuideTable from './lib/GuideTable.svelte'
   import Modal from './lib/Modal.svelte'
@@ -12,6 +14,7 @@
     isDotaRunning,
     isSteamRunning,
     loadCache,
+    quitApp,
     openGuide,
     refreshList,
     resubscribe,
@@ -132,6 +135,13 @@
     language: new Set(hiddenFacets.language),
   })
   const shown = $derived(candidates.filter((g) => matchesKeyword(g, keyword) && passesFacets(g, hidden)))
+  /** 已选但被搜索或表头筛选藏起来的条数：取消订阅时它们也会一起取消，底部要说清楚 */
+  const hiddenSelected = $derived.by(() => {
+    const visible = new Set(shown.map((g) => g.id))
+    let n = 0
+    for (const id of selected) if (!visible.has(id)) n++
+    return n
+  })
   const facetLabel: Record<FacetKey, (v: string) => string> = { hero: heroLabel, role: roleLabel, language: languageLabel }
   /** 表头筛选的选项：只列清理范围里出现过的值 */
   const facetMenus = $derived(
@@ -177,7 +187,25 @@
         startup()
       })
     const timer = setInterval(() => (now = Date.now() / 1000), 30_000)
-    return () => clearInterval(timer)
+    // 取消订阅 / 撤销做到一半时关窗口（关闭按钮、Alt+F4、任务栏）先问一下；刷新时直接关
+    const offClose = isTauri()
+      ? getCurrentWindow().onCloseRequested((e) => {
+          if (busy === 'unsubscribe' || busy === 'subscribe') {
+            e.preventDefault()
+            askQuit = true
+          }
+        })
+      : null
+    return () => {
+      clearInterval(timer)
+      offClose?.then((f) => f())
+    }
+  })
+
+  /** 操作进行中点了关闭：问要不要退出 */
+  let askQuit = $state(false)
+  $effect(() => {
+    if (!busy) askQuit = false // 等着问的时候操作做完了，就不用问了
   })
 
   /** 换上新列表；已经不在订阅里的不再算选中 */
@@ -233,7 +261,9 @@
     const targets = [...selected].map((id) => byId.get(id)).filter((g): g is Guide => !!g)
     if (!targets.length) return
     await ensureSteam(t('action.unsubscribe', { n: targets.length }))
-    confirm = { guides: targets, dotaRunning: await isDotaRunning() }
+    // 查不了 Dota 2 是否在运行就当没在运行，只是少一句提示
+    const dotaRunning = await isDotaRunning().catch(() => false)
+    confirm = { guides: targets, dotaRunning }
   }
 
   async function doUnsubscribe() {
@@ -410,7 +440,7 @@
               {pre}<strong class="num">{shown.length}</strong>{post}
             {:else}
               {@const [pre, post] = tAround('bar.selected', { n: selected.size })}
-              {pre}<strong class="num">{selected.size}</strong>{post}
+              {pre}<strong class="num">{selected.size}</strong>{post}{#if hiddenSelected > 0}<span class="hidden-sel">{t('bar.hiddenSelected', { h: hiddenSelected })}</span>{/if}
             {/if}
           </div>
           <div class="actions">
@@ -498,6 +528,16 @@
   </Modal>
 {/if}
 
+{#if askQuit}
+  <Modal title={t('quit.title')} onClose={() => (askQuit = false)}>
+    <p>{t('quit.body')}</p>
+    {#snippet actions()}
+      <button type="button" onclick={() => (askQuit = false)} use:focusOnMount>{t('quit.wait')}</button>
+      <button type="button" class="danger" onclick={() => quitApp()}>{t('quit.confirm')}</button>
+    {/snippet}
+  </Modal>
+{/if}
+
 {#if steamGate}
   <SteamDialog
     actionLabel={steamGate.label}
@@ -572,6 +612,7 @@
   }
   button.refresh svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; }
   .grow { flex: 1; }
+  .hidden-sel { color: var(--warn-text); }
 
   /* 进度弹框里的内容 */
   .progress { min-width: 380px; padding: 4px 0 2px; }

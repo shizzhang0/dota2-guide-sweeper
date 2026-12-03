@@ -4,7 +4,7 @@
 //! Dota 2 正在运行，此时从 Steam 启动 Dota 2 会失败（已实测）。
 
 use std::collections::{HashMap, HashSet};
-use std::io::{BufRead, Write};
+use std::io::{BufRead, Read, Write};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
@@ -37,10 +37,26 @@ const MAX_CONSECUTIVE_FAILURES: u32 = 3;
 /// 批量操作里单条等待回调的上限；正常不到 1 秒
 const ITEM_TIMEOUT: Duration = Duration::from_secs(15);
 
+/// 界面进程不在了（退出、崩溃）时子进程的退出码
+const EXIT_PARENT_GONE: i32 = 3;
+
 fn emit(event: &Event) {
     let mut out = std::io::stdout().lock();
-    let _ = writeln!(out, "{LINE_PREFIX}{}", serde_json::to_string(event).unwrap());
-    let _ = out.flush();
+    let ok = writeln!(out, "{LINE_PREFIX}{}", serde_json::to_string(event).unwrap()).and_then(|_| out.flush());
+    // 写不进去说明界面进程已经没了，继续做也没人收结果
+    if ok.is_err() {
+        std::process::exit(EXIT_PARENT_GONE);
+    }
+}
+
+/// 界面进程在整个操作期间一直开着子进程的 stdin。它退出或崩溃时 stdin 读到结尾，
+/// 子进程跟着退出，不会在没有窗口的情况下继续取消订阅（见 worker_client::call）。
+fn exit_when_parent_gone() {
+    std::thread::spawn(|| {
+        let mut sink = Vec::new();
+        let _ = std::io::stdin().lock().read_to_end(&mut sink);
+        std::process::exit(EXIT_PARENT_GONE);
+    });
 }
 
 /// 子进程入口，返回进程退出码。
@@ -58,6 +74,7 @@ pub fn run() -> i32 {
             return 1;
         }
     };
+    exit_when_parent_gone();
 
     // steam_api64.dll 编在 exe 里，第一次调用 Steam API 前先解压并加载
     if let Err(message) = crate::steam_dll::ensure_loaded() {
