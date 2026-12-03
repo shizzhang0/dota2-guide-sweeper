@@ -64,5 +64,61 @@ pub enum Event {
     Guides { guides: Vec<Guide>, account: Account },
     /// `aborted`：中途停止的原因（Steam 断开、连续失败）；停止后没做的条目也在 results 里
     Batch { results: Vec<ItemResult>, aborted: Option<String> },
-    Error { message: String },
+    Error {
+        message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<ErrorCode>,
+    },
+}
+
+/// 界面要按类型处理的错误。其余错误没有代码，只显示文字。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ErrorCode {
+    /// 连不上 Steam：没运行、还没启动完、正在更新、和本工具的管理员权限不一致等
+    SteamUnavailable,
+    /// 连上了，但没有登录（或处于离线模式）
+    SteamSignedOut,
+}
+
+/// 命令返回给界面的错误：文字 + 可选的代码。界面按代码判断，不去匹配文字。
+#[derive(Debug, Clone, Serialize)]
+pub struct AppError {
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<ErrorCode>,
+}
+
+impl From<String> for AppError {
+    fn from(message: String) -> Self {
+        AppError { message, code: None }
+    }
+}
+
+impl std::fmt::Display for AppError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn error_code_round_trips_as_camel_case() {
+        let ev = Event::Error { message: "x".into(), code: Some(ErrorCode::SteamSignedOut) };
+        let json = serde_json::to_string(&ev).unwrap();
+        assert_eq!(json, r#"{"type":"error","message":"x","code":"steamSignedOut"}"#);
+        let back: Event = serde_json::from_str(&json).unwrap();
+        assert!(matches!(back, Event::Error { code: Some(ErrorCode::SteamSignedOut), .. }));
+    }
+
+    #[test]
+    fn error_without_code_still_parses() {
+        let back: Event = serde_json::from_str(r#"{"type":"error","message":"x"}"#).unwrap();
+        assert!(matches!(back, Event::Error { code: None, .. }));
+        let json = serde_json::to_string(&AppError::from("y".to_owned())).unwrap();
+        assert_eq!(json, r#"{"message":"y"}"#);
+    }
 }

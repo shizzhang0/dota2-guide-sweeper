@@ -14,7 +14,7 @@ use steamworks::{
 };
 
 use crate::guide::Guide;
-use crate::protocol::{Account, Event, ItemResult, LINE_PREFIX, Request, Stage};
+use crate::protocol::{Account, ErrorCode, Event, ItemResult, LINE_PREFIX, Request, Stage};
 
 pub const FLAG: &str = "--steam-worker";
 
@@ -64,13 +64,13 @@ pub fn run() -> i32 {
     crate::i18n::init_from_env();
     let mut line = String::new();
     if let Err(e) = std::io::stdin().lock().read_line(&mut line) {
-        emit(&Event::Error { message: crate::tr!("读取请求失败：{e}", "Couldn’t read the request: {e}") });
+        emit_error(crate::tr!("读取请求失败：{e}", "Couldn’t read the request: {e}"), None);
         return 1;
     }
     let request: Request = match serde_json::from_str(line.trim()) {
         Ok(r) => r,
         Err(e) => {
-            emit(&Event::Error { message: crate::tr!("请求格式错误：{e}", "Malformed request: {e}") });
+            emit_error(crate::tr!("请求格式错误：{e}", "Malformed request: {e}"), None);
             return 1;
         }
     };
@@ -78,28 +78,32 @@ pub fn run() -> i32 {
 
     // steam_api64.dll 编在 exe 里，第一次调用 Steam API 前先解压并加载
     if let Err(message) = crate::steam_dll::ensure_loaded() {
-        emit(&Event::Error { message });
+        emit_error(message, None);
         return 1;
     }
 
     let client = match Client::init_app(DOTA2_APP_ID) {
         Ok(c) => c,
         Err(e) => {
-            emit(&Event::Error {
-                message: crate::tr!(
+            emit_error(
+                crate::tr!(
                     "连接 Steam 失败，请确认 Steam 客户端已登录并在运行（{e:?}）",
                     "Couldn’t connect to Steam. Make sure the Steam client is running and signed in ({e:?})"
                 ),
-            });
+                Some(ErrorCode::SteamUnavailable),
+            );
             return 2;
         }
     };
 
     if !client.user().logged_on() {
-        emit(&Event::Error { message: crate::tr!(
+        emit_error(
+            crate::tr!(
                 "Steam 客户端没有登录（或处于离线模式），请登录后再试",
                 "Steam isn’t signed in (or is in offline mode). Sign in and try again."
-            ) });
+            ),
+            Some(ErrorCode::SteamSignedOut),
+        );
         return 2;
     }
 
@@ -119,10 +123,14 @@ pub fn run() -> i32 {
             0
         }
         Err(message) => {
-            emit(&Event::Error { message });
+            emit_error(message, None);
             1
         }
     }
+}
+
+fn emit_error(message: String, code: Option<ErrorCode>) {
+    emit(&Event::Error { message, code });
 }
 
 fn current_account(client: &Client) -> Account {

@@ -11,6 +11,7 @@
   import ColumnFilter from './lib/ColumnFilter.svelte'
   import VersionFilter from './lib/VersionFilter.svelte'
   import {
+    errorText,
     isDotaRunning,
     isSteamRunning,
     loadCache,
@@ -19,6 +20,7 @@
     refreshList,
     resubscribe,
     setBackendLanguage,
+    steamNotReady,
     unsubscribe,
   } from './lib/api'
   import {
@@ -88,10 +90,6 @@
     steamGate = null
   }
 
-  /** Steam 子进程报的“Steam 还没就绪”（连不上、没登录、离线模式），见 worker.rs */
-  const steamNotReady = (msg: string) =>
-    ['连接 Steam 失败', '没有登录', 'Couldn’t connect to Steam', 'isn’t signed in'].some((s) => msg.includes(s))
-
   /**
    * 刚打开软件：Steam 没在运行就先等它；在运行就直接刷新列表（只连一次 Steam）。
    * 刷新时发现还没登录（或离线模式），就弹对话框等登录，登录好再刷新。
@@ -112,9 +110,9 @@
         applyCache(await refreshList(onProgress))
         return
       } catch (e) {
-        const msg = String(e)
-        if (!steamNotReady(msg)) {
-          error = msg
+        // Steam 还没就绪（连不上、没登录、离线模式）就弹框等它，其他错误直接显示
+        if (!steamNotReady(e)) {
+          error = errorText(e)
           return
         }
       } finally {
@@ -181,7 +179,7 @@
       .catch(() => {})
       .then(loadCache)
       .then((c) => (cache = c))
-      .catch((e) => (error = String(e)))
+      .catch((e) => (error = errorText(e)))
       .finally(() => {
         loading = false
         startup()
@@ -242,7 +240,7 @@
     try {
       await task()
     } catch (e) {
-      error = String(e)
+      error = errorText(e)
     } finally {
       busy = null
       progress = null
@@ -315,7 +313,7 @@
     try {
       await openGuide(id)
     } catch (e) {
-      error = t('open.failed', { e: String(e) })
+      error = t('open.failed', { e: errorText(e) })
     }
   }
 

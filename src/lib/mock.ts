@@ -54,7 +54,7 @@ export function mockCache(): CacheFile | null {
 
 export async function mockRefresh(onProgress: (p: Progress) => void): Promise<CacheFile> {
   await sleep(300)
-  if (!steamLoggedIn()) throw new Error(NOT_LOGGED_IN)
+  if (!steamLoggedIn()) throw notReady()
   const total = subscribed.size
   for (let done = 0; done < total; done += 50) {
     onProgress({ stage: 'details', done, total })
@@ -88,12 +88,23 @@ export async function mockBatch(ids: number[], subscribe: boolean, onProgress: (
 }
 
 // 假的 Steam：一开始没运行，“启动”后 2 秒进程出现，再过 3 秒登录就绪。
-// 网址加 ?steam=running 表示打开时 Steam 已经登录好；?steam=login 表示开着但还要 3 秒才登录好
-const NOT_LOGGED_IN = 'Steam 客户端没有登录（或处于离线模式），请登录后再试'
+// 网址加 ?steam=running 表示打开时 Steam 已经登录好；?steam=login 表示开着但还要 3 秒才登录好；
+// ?steam=stuck 表示进程开着但一直连不上（比如 Steam 以管理员身份运行）
 const steamParam = new URLSearchParams(location.search).get('steam')
 let steamStartedAt: number | null =
-  steamParam === 'running' ? Date.now() - 10_000 : steamParam === 'login' ? Date.now() - 2_000 : null
-const steamLoggedIn = () => steamStartedAt !== null && Date.now() - steamStartedAt >= 5000
+  steamParam === 'running' || steamParam === 'stuck'
+    ? Date.now() - 10_000
+    : steamParam === 'login'
+      ? Date.now() - 2_000
+      : null
+const steamLoggedIn = () => steamParam !== 'stuck' && steamStartedAt !== null && Date.now() - steamStartedAt >= 5000
+
+/** 和后端一样的错误形状：{ message, code } */
+function notReady() {
+  return steamParam === 'stuck'
+    ? { message: '连接 Steam 失败，请确认 Steam 客户端已登录并在运行（SteamError::NoSteamClient）', code: 'steamUnavailable' }
+    : { message: 'Steam 客户端没有登录（或处于离线模式），请登录后再试', code: 'steamSignedOut' }
+}
 
 export async function mockSteamRunning(): Promise<boolean> {
   return steamStartedAt !== null && Date.now() - steamStartedAt > 2000
@@ -104,7 +115,7 @@ export async function mockLaunchSteam(): Promise<void> {
 }
 
 export async function mockSteamReady() {
-  if (!steamLoggedIn()) throw new Error(NOT_LOGGED_IN)
+  if (!steamLoggedIn()) throw notReady()
   return ACCOUNT
 }
 
