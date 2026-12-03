@@ -137,18 +137,7 @@ async fn unsubscribe(
 
     let (cache, refresh_error) = match fetch_and_cache(&app).await {
         Ok(c) => {
-            // 以刷新后的列表为准：报成功但还在的算失败；报失败（比如等回调超时）但其实已经不在的算成功，
-            // 这样撤销时也会把它们订阅回来
-            let still: HashSet<u64> = c.guides.iter().map(|g| g.id).collect();
-            for r in results.iter_mut() {
-                if r.ok && still.contains(&r.id) {
-                    r.ok = false;
-                    r.error = Some(tr!("Steam 报告成功，但刷新后仍在订阅列表里", "Steam reported success, but it’s still subscribed after refreshing"));
-                } else if !r.ok && !still.contains(&r.id) {
-                    r.ok = true;
-                    r.error = None;
-                }
-            }
+            reconcile(&mut results, &c, false);
             (c, None)
         }
         Err(e) => {
@@ -182,17 +171,7 @@ async fn resubscribe(
 
     let (cache, refresh_error) = match fetch_and_cache(&app).await {
         Ok(c) => {
-            // 同取消订阅：以刷新后的列表为准，两个方向都纠正
-            let present: HashSet<u64> = c.guides.iter().map(|g| g.id).collect();
-            for r in results.iter_mut() {
-                if r.ok && !present.contains(&r.id) {
-                    r.ok = false;
-                    r.error = Some(tr!("Steam 报告成功，但刷新后不在订阅列表里", "Steam reported success, but it isn’t subscribed after refreshing"));
-                } else if !r.ok && present.contains(&r.id) {
-                    r.ok = true;
-                    r.error = None;
-                }
-            }
+            reconcile(&mut results, &c, true);
             (c, None)
         }
         Err(e) => {
@@ -205,6 +184,29 @@ async fn resubscribe(
     };
 
     Ok(BatchOutcome { results, cache, refresh_error, aborted })
+}
+
+/// 以刷新后的列表为准纠正每一条的结果，两个方向都纠正。`subscribe` 为 true 表示重新订阅（做完应在列表里），
+/// false 表示取消订阅（做完应不在）。
+///
+/// - 报成功但列表不符的算失败；
+/// - 报失败（比如等回调超时）但列表其实已经符合的算成功，这样撤销时也会把它们订阅回来。
+fn reconcile(results: &mut [ItemResult], refreshed: &CacheFile, subscribe: bool) {
+    let present: HashSet<u64> = refreshed.guides.iter().map(|g| g.id).collect();
+    for r in results.iter_mut() {
+        let done = present.contains(&r.id) == subscribe;
+        if r.ok && !done {
+            r.ok = false;
+            r.error = Some(if subscribe {
+                tr!("Steam 报告成功，但刷新后不在订阅列表里", "Steam reported success, but it isn’t subscribed after refreshing")
+            } else {
+                tr!("Steam 报告成功，但刷新后仍在订阅列表里", "Steam reported success, but it’s still subscribed after refreshing")
+            });
+        } else if !r.ok && done {
+            r.ok = true;
+            r.error = None;
+        }
+    }
 }
 
 fn dedup(ids: Vec<u64>) -> Vec<u64> {
@@ -294,4 +296,45 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: u64, ok: bool) -> ItemResult {
+        ItemResult { id, ok, error: if ok { None } else { Some("超时".into()) } }
+    }
+
+    fn list(ids: &[u64]) -> CacheFile {
+        CacheFile { fetched_at: 0, account: None, guides: ids.iter().map(|&id| guide::Guide::unavailable(id)).collect() }
+    }
+
+    #[test]
+    fn unsubscribe_is_corrected_both_ways() {
+        // 1：报成功、确实不在了；2：报成功、却还在；3：报失败、其实不在了；4：报失败、确实还在
+        let mut results = vec![item(1, true), item(2, true), item(3, false), item(4, false)];
+        reconcile(&mut results, &list(&[2, 4, 9]), false);
+        let oks: Vec<bool> = results.iter().map(|r| r.ok).collect();
+        assert_eq!(oks, [true, false, true, false]);
+        assert!(results[1].error.is_some());
+        assert!(results[2].error.is_none());
+        assert_eq!(results[3].error.as_deref(), Some("超时"));
+    }
+
+    #[test]
+    fn resubscribe_is_corrected_both_ways() {
+        // 1：报成功、确实回来了；2：报成功、却不在；3：报失败、其实回来了；4：报失败、确实不在
+        let mut results = vec![item(1, true), item(2, true), item(3, false), item(4, false)];
+        reconcile(&mut results, &list(&[1, 3, 9]), true);
+        let oks: Vec<bool> = results.iter().map(|r| r.ok).collect();
+        assert_eq!(oks, [true, false, true, false]);
+        assert!(results[1].error.is_some());
+        assert!(results[2].error.is_none());
+    }
+
+    #[test]
+    fn dedup_keeps_first_order() {
+        assert_eq!(dedup(vec![3, 1, 3, 2, 1]), [3, 1, 2]);
+    }
 }
