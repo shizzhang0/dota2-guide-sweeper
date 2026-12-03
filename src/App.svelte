@@ -161,10 +161,7 @@
   /** 换清理范围（null 表示恢复默认）：范围外的不再算选中 */
   function setVersions(next: string[] | null) {
     chosenVersions = next
-    for (const id of [...selected]) {
-      const g = guides.find((x) => x.id === id)
-      if (!g || !inVersions(g, versions)) selected.delete(id)
-    }
+    pruneSelection()
   }
 
   /** 切换界面语言；后端的提示文字也跟着换 */
@@ -206,11 +203,19 @@
     if (!busy) askQuit = false // 等着问的时候操作做完了，就不用问了
   })
 
-  /** 换上新列表；已经不在订阅里的不再算选中 */
+  /** 换上新列表；已经不在订阅里、或不在清理范围里的（比如出了新版本，默认范围变了）不再算选中 */
   function applyCache(c: CacheFile) {
     cache = c
-    const present = new Set(c.guides.map((g) => g.id))
-    for (const id of [...selected]) if (!present.has(id)) selected.delete(id)
+    pruneSelection()
+  }
+
+  /** 去掉已不在列表里、或不在当前清理范围里的选中项 */
+  function pruneSelection() {
+    const byId = new Map(guides.map((g) => [g.id, g]))
+    for (const id of [...selected]) {
+      const g = byId.get(id)
+      if (!g || !inVersions(g, versions)) selected.delete(id)
+    }
   }
 
   /**
@@ -288,11 +293,13 @@
       async () => {
         const outcome = await resubscribe(targets.map((g) => g.id), account, onProgress)
         if (outcome.refreshError) {
-          // 刷新失败时后端返回的是旧列表，里面没有刚订阅回来的；先按结果补上，下次刷新会纠正
+          // 刷新失败时后端返回的是旧列表（读不了时是空的），里面没有刚订阅回来的；
+          // 以界面手上的列表为准，按结果补上，下次刷新会纠正
+          const base = cache ?? outcome.cache
           const back = new Set(outcome.results.filter((r) => r.ok).map((r) => r.id))
-          const have = new Set(outcome.cache.guides.map((g) => g.id))
+          const have = new Set(base.guides.map((g) => g.id))
           const restored = targets.filter((g) => back.has(g.id) && !have.has(g.id))
-          outcome.cache = { ...outcome.cache, guides: [...outcome.cache.guides, ...restored] }
+          outcome.cache = { ...base, guides: [...base.guides, ...restored] }
         }
         applyCache(outcome.cache)
         report = { kind: 'subscribe', outcome, guides: new Map(targets.map((g) => [g.id, g])), account }

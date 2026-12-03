@@ -76,8 +76,8 @@ Project page: <https://github.com/shizzhang0/dota2-guide-sweeper>
   `--steam-worker` as a child process, which exits as soon as it's done. Reason: while a program is connected to Steam
   as appid 570, Steam thinks Dota 2 is running and won't launch it.
 - Data lives in `%APPDATA%\io.github.shizzhang0.dota2-guide-sweeper\`:
-  `cache.json` is the last fetched list, and `steam_api64.dll` is extracted from the exe the first time the tool
-  connects to Steam. The `backups\` folder and `whitelist.json` from older versions are no longer
+  `cache.json` is the last fetched list, and `steam-<hash>\steam_api64.dll` is extracted from the exe the first time the tool
+  connects to Steam (if a new version of the tool bundles a different dll, it goes into a new folder and the old one is removed). The `backups\` folder and `whitelist.json` from older versions are no longer
   used and can be deleted.
 - Bulk unsubscribe: unsubscribe one by one (each failure retried twice) → fetch the list again and verify that every
   guide was really removed. It stops if Steam disconnects or 3 guides fail in a row, leaving the rest untouched.
