@@ -31,13 +31,42 @@ fn data_dir() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join(IDENTIFIER))
 }
 
-fn extract(dir: &Path) -> std::io::Result<PathBuf> {
+/// 按内容区分的子目录名。换了版本的 dll 放进新目录，不用覆盖旧的：
+/// 旧文件可能正被还没退出的旧子进程占用，覆盖会失败。
+/// 文件名本身不能改，延迟加载是按 `steam_api64.dll` 这个名字找已加载模块的。
+fn version_dir_name() -> String {
+    // FNV-1a，只用来区分版本
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in DLL {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("steam-{h:016x}")
+}
+
+/// 删掉旧版本留下的 dll（占用中删不掉就算了，下次再删）
+fn remove_old_versions(dir: &Path, keep: &str) {
+    let _ = std::fs::remove_file(dir.join(DLL_NAME)); // 早期版本直接放在数据目录下
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let name = e.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("steam-") && name != keep && e.path().is_dir() {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+}
+
+fn extract(data_dir: &Path) -> std::io::Result<PathBuf> {
+    let version = version_dir_name();
+    let dir = data_dir.join(&version);
     let path = dir.join(DLL_NAME);
     // 已经是同一个文件就不用再写（可能正被别的进程用着，写不了）
     if std::fs::read(&path).is_ok_and(|b| b == DLL) {
         return Ok(path);
     }
-    std::fs::create_dir_all(dir)?;
+    std::fs::create_dir_all(&dir)?;
+    remove_old_versions(data_dir, &version);
     // 先写临时文件再改名，避免写到一半留下坏文件
     let tmp = dir.join(format!("{DLL_NAME}.{}.tmp", std::process::id()));
     std::fs::write(&tmp, DLL)?;
