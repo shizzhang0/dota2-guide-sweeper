@@ -191,8 +191,10 @@ fn list(client: &Client) -> Result<Event, String> {
                 page,
             )
             .map_err(|_| crate::tr!("订阅列表第 {page} 页：创建查询失败", "Subscription list page {page}: couldn’t create the query"))?;
-        let items = run_query(client, handle).map_err(|e| crate::tr!("订阅列表第 {page} 页：{e}", "Subscription list page {page}: {e}"))?;
-        let returned = items.len();
+        // returned 是 Steam 这一页返回的条数，包括查不到详情（已删除、被封）的；
+        // items 只有查到详情的。用 returned 判断是不是最后一页，免得一条坏的让翻页提前停下
+        let (items, returned) =
+            run_query(client, handle).map_err(|e| crate::tr!("订阅列表第 {page} 页：{e}", "Subscription list page {page}: {e}"))?;
         for g in items {
             let id = PublishedFileId(g.id);
             if local.contains(&id) && seen.insert(id) {
@@ -210,9 +212,17 @@ fn list(client: &Client) -> Result<Event, String> {
         let handle = ugc
             .query_items(chunk.to_vec())
             .map_err(|_| crate::tr!("补查第 {} 批：创建查询失败", "Detail batch {}: couldn’t create the query", i + 1))?;
-        guides.extend(run_query(client, handle).map_err(|e| crate::tr!("补查第 {} 批：{e}", "Detail batch {}: {e}", i + 1))?);
+        let (items, _) = run_query(client, handle).map_err(|e| crate::tr!("补查第 {} 批：{e}", "Detail batch {}: {e}", i + 1))?;
+        for g in items {
+            if seen.insert(PublishedFileId(g.id)) {
+                guides.push(g);
+            }
+        }
         emit(&Event::Progress { stage: Stage::Details, done: guides.len(), total });
     }
+
+    // 还是查不到详情的也列出来，这类指南最该清理
+    guides.extend(local.iter().filter(|id| !seen.contains(id)).map(|id| Guide::unavailable(id.0)));
 
     fill_owner_names(client, &mut guides);
     Ok(Event::Guides { guides, account: current_account(client) })
@@ -345,10 +355,11 @@ fn pump_for(client: &Client, d: Duration) {
     }
 }
 
-fn run_query(client: &Client, handle: QueryHandle) -> Result<Vec<Guide>, String> {
+/// 返回查到详情的指南，以及 Steam 这次返回的总条数（含查不到详情的）
+fn run_query(client: &Client, handle: QueryHandle) -> Result<(Vec<Guide>, usize), String> {
     let (tx, rx) = mpsc::channel();
     handle.fetch(move |res| {
-        let _ = tx.send(res.map(|r| r.iter().flatten().map(Guide::from).collect::<Vec<_>>()));
+        let _ = tx.send(res.map(|r| (r.iter().flatten().map(Guide::from).collect::<Vec<_>>(), r.returned_results() as usize)));
     });
     match wait(client, &rx) {
         Some(Ok(items)) => Ok(items),

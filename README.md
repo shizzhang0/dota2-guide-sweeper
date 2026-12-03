@@ -49,6 +49,7 @@ automatically. The same happens if Steam is closed while the tool is open.
    By default every patch except the latest is checked. When the latest patch is brand new (only at "a", e.g. 7.42a),
    the previous patch is kept too.
    Guides without a patch number in the title are under "No patch" at the bottom, unchecked by default.
+   Guides Steam has no details for (deleted or banned) show as "Details unavailable" and are also under "No patch"; you can still unsubscribe from them.
    The Hero, Role and Lang headers have filter icons too, to show only some of them.
    Like the search box they only change what's shown; guides you already checked stay checked.
 3. Check the guides to unsubscribe from. The header checkbox selects all, then uncheck the ones you want to keep;

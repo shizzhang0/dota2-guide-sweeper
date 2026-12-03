@@ -127,6 +127,8 @@ const zh = {
   'table.openTitle': '在浏览器中打开创意工坊页面',
   'table.openLabel': '在浏览器中打开',
   'table.votes': '赞 {u} / 踩 {d}',
+  'table.unavailable': '无法获取详情（ID {id}）',
+  'table.unavailableTitle': 'Steam 查不到这条指南的详情，可能已被作者删除或被封禁。仍可取消订阅。',
 
   'role.core': '核心',
   'role.support': '辅助',
@@ -259,6 +261,8 @@ const en: Record<Key, string> = {
   'table.openTitle': 'Open the Workshop page in your browser',
   'table.openLabel': 'Open in browser',
   'table.votes': '{u} up / {d} down',
+  'table.unavailable': 'Details unavailable (ID {id})',
+  'table.unavailableTitle': 'Steam has no details for this guide. It may have been deleted or banned. You can still unsubscribe from it.',
 
   'role.core': 'Core',
   'role.support': 'Support',

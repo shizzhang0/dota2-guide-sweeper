@@ -93,3 +93,8 @@ export function formatAge(unix: number, now = Date.now() / 1000): string {
   if (en) return m ? `${y} yr ${m} mo ago` : `${plural(y, 'year')} ago`
   return m ? `${y} 年 ${m} 个月前` : `${y} 年前`
 }
+
+/** 指南标题；Steam 查不到详情的（已删除、被封）标题为空，显示成“无法获取详情” */
+export function guideTitle(g: { id: number; title: string }): string {
+  return g.title || t('table.unavailable', { id: g.id })
+}

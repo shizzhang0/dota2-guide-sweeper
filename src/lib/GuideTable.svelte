@@ -4,7 +4,7 @@
   import { rangeIds } from './filters'
   import { heroLabel } from './heroes'
   import { lang, t } from './i18n.svelte'
-  import { formatAge, formatCount, formatDate, languageLabel, roleLabel } from './format'
+  import { formatAge, formatCount, formatDate, guideTitle, languageLabel, roleLabel } from './format'
   import type { Guide } from './types'
 
   let {
@@ -147,7 +147,7 @@
         {@const isSel = selected.has(g.id)}
         <tr class:sel={isSel} onclick={(e) => onRowClick(e, g.id)} onmousedown={preventShiftTextSelect}>
           <td class="check">
-            <input type="checkbox" checked={isSel} aria-label={t('table.select', { t: g.title })} />
+            <input type="checkbox" checked={isSel} aria-label={t('table.select', { t: guideTitle(g) })} />
           </td>
           <td>
             {#if g.patch}
@@ -161,7 +161,11 @@
           <td>{#if g.language}<span class="lang">{languageLabel(g.language)}</span>{:else}<span class="dash" aria-label="—"></span>{/if}</td>
           <td>
             <div class="title-cell">
-              <span class="title" title={g.title}>{g.title}</span>
+              {#if g.title}
+                <span class="title" title={g.title}>{g.title}</span>
+              {:else}
+                <span class="title unavailable" title={t('table.unavailableTitle')}>{guideTitle(g)}</span>
+              {/if}
               <button type="button" class="open" title={t('table.openTitle')} aria-label={t('table.openLabel')} onclick={() => onOpen(g.id)}>
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3H3v10h10v-3M9 2h5v5M14 2 7.5 8.5" /></svg>
               </button>
@@ -271,6 +275,7 @@
 
   .title-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+  .title.unavailable { color: var(--muted); font-weight: 400; font-style: italic; }
   .hero { color: var(--ink); }
   .role { color: var(--muted); }
   .lang {
