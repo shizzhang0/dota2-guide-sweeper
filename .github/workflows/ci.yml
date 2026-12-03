@@ -1,0 +1,47 @@
+# 每次推送到 main、每个 PR：在 Windows 上跑前端检查和测试、Rust 的 clippy 和测试。
+# 不打包、不发布。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      # Tauri 编译时要把前端打包结果（dist）编进 exe，所以 Rust 之前先构建前端
+      - run: npm run build
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # build.rs 用 cargo metadata --offline 找 steam_api64.dll，依赖要先下载好
+      - run: cargo fetch --locked
+        working-directory: src-tauri
+      - run: cargo clippy --all-targets --locked -- -D warnings
+        working-directory: src-tauri
+      - run: cargo test --locked
+        working-directory: src-tauri

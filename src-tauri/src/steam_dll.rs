@@ -109,4 +109,12 @@ mod tests {
         assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), modified);
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// 界面进程的数据目录由 Tauri 按 tauri.conf.json 的 identifier 决定，子进程用的是这里的常量，两者必须一致，
+    /// 否则 dll 和 cache.json 会分到两个目录
+    #[test]
+    fn identifier_matches_tauri_conf() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(conf["identifier"].as_str(), Some(IDENTIFIER));
+    }
 }
