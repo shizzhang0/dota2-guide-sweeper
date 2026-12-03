@@ -10,6 +10,30 @@ import type { Account, BatchOutcome, CacheFile, Progress } from './types'
 const useMock = !isTauri()
 const mock = () => import('./mock')
 
+/**
+ * 后端要界面按类型处理的错误（见 protocol.rs 的 ErrorCode）：
+ * steamUnavailable 连不上 Steam；steamSignedOut 连上了但没登录 / 离线模式
+ */
+export type ErrorCode = 'steamUnavailable' | 'steamSignedOut'
+
+/** 后端命令的错误是 { message, code? }，少数命令是纯文字；浏览器假数据抛的是 Error */
+export function errorText(e: unknown): string {
+  if (typeof e === 'string') return e
+  if (e && typeof e === 'object' && 'message' in e) return String(e.message)
+  return String(e)
+}
+
+export function errorCode(e: unknown): ErrorCode | null {
+  if (e && typeof e === 'object' && 'code' in e && typeof e.code === 'string') return e.code as ErrorCode
+  return null
+}
+
+/** Steam 还没准备好（连不上、没登录）：这种错误等一等、登录好就能继续 */
+export function steamNotReady(e: unknown): boolean {
+  const code = errorCode(e)
+  return code === 'steamUnavailable' || code === 'steamSignedOut'
+}
+
 /** 调用一个会启动 Steam 子进程的命令，期间把进度转给 onProgress */
 async function withProgress<T>(onProgress: (p: Progress) => void, run: () => Promise<T>): Promise<T> {
   const unlisten = await listen<Progress>('worker-progress', (e) => onProgress(e.payload))

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import Modal from './Modal.svelte'
-  import { isSteamRunning, launchSteam, quitApp, steamReady } from './api'
+  import { errorCode, errorText, isSteamRunning, launchSteam, quitApp, steamNotReady, steamReady } from './api'
   import { t } from './i18n.svelte'
 
   let {
@@ -31,6 +31,8 @@
   let launchError = $state<string | null>(null)
   let waitedSec = $state(0)
   let launching = $state(false)
+  /** 进程在运行时最近一次连 Steam 的错误；登录好之前一直在变 */
+  let lastError = $state<unknown>(null)
   /** 开始等待的时刻（点了启动，或发现用户自己打开了 Steam） */
   let since = Date.now()
 
@@ -49,8 +51,9 @@
             await steamReady()
             if (!stopped) onReady()
             return
-          } catch {
-            // 还没登录好，继续等
+          } catch (e) {
+            // 还没登录好，继续等；记下原因，等太久时说明一下
+            lastError = e
           }
         }
         await new Promise((r) => setTimeout(r, POLL_MS))
@@ -104,8 +107,20 @@
     </p>
     {#if waitedSec >= PATIENCE_SEC}
       <p class="warn">
-        {t('steam.slow', { m: Math.floor(waitedSec / 60) })}
+        {#if phase === 'login' && errorCode(lastError) === 'steamUnavailable'}
+          <!-- 进程在、却一直连不上：多半不是没登录，而是权限不一致或 Steam 在更新 -->
+          {t('steam.cannotConnect', { m: Math.floor(waitedSec / 60) })}
+        {:else}
+          {t('steam.slow', { m: Math.floor(waitedSec / 60) })}
+        {/if}
       </p>
+      {#if phase === 'login' && lastError}
+        <p class="muted detail">{t('steam.lastError', { e: errorText(lastError) })}</p>
+      {/if}
+    {/if}
+    {#if lastError && !steamNotReady(lastError)}
+      <!-- 不是“还没就绪”的错误（比如 Steam 组件加载失败），等下去也不会好，直接显示 -->
+      <p class="error-box" role="alert">{errorText(lastError)}</p>
     {/if}
   {/if}
   {#if launchError}<p class="error-box" role="alert">{launchError}</p>{/if}
@@ -125,6 +140,7 @@
 <style>
   p { margin: 0 0 10px; }
   .muted { color: var(--muted); }
+  .detail { font-size: 12px; overflow-wrap: anywhere; }
   .waiting {
     display: flex;
     align-items: center;

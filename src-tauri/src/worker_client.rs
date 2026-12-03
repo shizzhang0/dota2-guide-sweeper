@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use crate::protocol::{Event, LINE_PREFIX, Request};
+use crate::protocol::{AppError, Event, LINE_PREFIX, Request};
 use crate::worker::FLAG;
 
 /// 子进程这么久一行输出都没有就当它卡住了（Steam 在更新、卡在弹窗等），结束它。
@@ -15,8 +15,8 @@ const IDLE_TIMEOUT: Duration = Duration::from_secs(120);
 const STDERR_KEEP: usize = 4096;
 
 /// 启动子进程执行 `request`。每收到一条事件就调用 `on_event`，
-/// 返回最后一条终态事件（`guides`，或由 `error` 转成的 `Err`）。
-pub fn call(request: &Request, mut on_event: impl FnMut(&Event)) -> Result<Event, String> {
+/// 返回最后一条终态事件（`guides`，或由 `error` 转成的 `Err`，带上子进程给的错误代码）。
+pub fn call(request: &Request, mut on_event: impl FnMut(&Event)) -> Result<Event, AppError> {
     let exe = std::env::current_exe().map_err(|e| crate::tr!("找不到程序路径：{e}", "Couldn’t find the program path: {e}"))?;
     let mut cmd = Command::new(exe);
     cmd.arg(FLAG)
@@ -40,7 +40,7 @@ pub fn call(request: &Request, mut on_event: impl FnMut(&Event)) -> Result<Event
     if let Err(e) = writeln!(stdin, "{line}").and_then(|_| stdin.flush()) {
         let _ = child.kill();
         let _ = child.wait();
-        return Err(crate::tr!("发送请求失败：{e}", "Couldn’t send the request: {e}"));
+        return Err(crate::tr!("发送请求失败：{e}", "Couldn’t send the request: {e}").into());
     }
 
     // 错误输出单独一个线程读，免得它写满缓冲区把子进程卡住
@@ -79,11 +79,11 @@ pub fn call(request: &Request, mut on_event: impl FnMut(&Event)) -> Result<Event
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(crate::tr!(
+                return Err(AppError::from(crate::tr!(
                     "Steam 超过 {} 秒没有响应，操作已停止。请确认 Steam 正常后刷新列表再试。",
                     "Steam didn’t respond for {} seconds, so the operation was stopped. Make sure Steam is working, then refresh the list and try again.",
                     IDLE_TIMEOUT.as_secs()
-                ));
+                )));
             }
         };
         let Some(json) = line.strip_prefix(LINE_PREFIX) else { continue };
@@ -99,7 +99,7 @@ pub fn call(request: &Request, mut on_event: impl FnMut(&Event)) -> Result<Event
     let stderr = stderr_reader.join().unwrap_or_default();
 
     match last {
-        Some(Event::Error { message }) => Err(message),
+        Some(Event::Error { message, code }) => Err(AppError { message, code }),
         Some(ev) => Ok(ev),
         None => {
             let detail = stderr
@@ -107,7 +107,7 @@ pub fn call(request: &Request, mut on_event: impl FnMut(&Event)) -> Result<Event
                 .last()
                 .map(|l| crate::tr!("：{l}", ": {l}"))
                 .unwrap_or_default();
-            Err(crate::tr!("Steam 子进程异常退出（{status}）{detail}", "The Steam worker exited unexpectedly ({status}){detail}"))
+            Err(crate::tr!("Steam 子进程异常退出（{status}）{detail}", "The Steam worker exited unexpectedly ({status}){detail}").into())
         }
     }
 }

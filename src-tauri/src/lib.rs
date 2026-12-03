@@ -15,7 +15,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use cache::CacheFile;
-use protocol::{Account, Event, ItemResult, Request, Stage};
+use protocol::{Account, AppError, Event, ItemResult, Request, Stage};
 
 /// 同一时间只允许一个 Steam 操作
 #[derive(Default)]
@@ -68,7 +68,7 @@ fn now_secs() -> u64 {
 }
 
 /// 在后台线程启动 Steam 子进程，把进度转发给前端
-async fn run_worker(app: &AppHandle, request: Request) -> Result<Event, String> {
+async fn run_worker(app: &AppHandle, request: Request) -> Result<Event, AppError> {
     let app2 = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         worker_client::call(&request, |ev| {
@@ -79,13 +79,13 @@ async fn run_worker(app: &AppHandle, request: Request) -> Result<Event, String> 
         })
     })
     .await
-    .map_err(|e| tr!("后台任务失败：{e}", "Background task failed: {e}"))?
+    .map_err(|e| AppError::from(tr!("后台任务失败：{e}", "Background task failed: {e}")))?
 }
 
 /// 拉取最新列表并写入缓存
-async fn fetch_and_cache(app: &AppHandle) -> Result<CacheFile, String> {
+async fn fetch_and_cache(app: &AppHandle) -> Result<CacheFile, AppError> {
     let Event::Guides { guides, account } = run_worker(app, Request::List).await? else {
-        return Err(unexpected());
+        return Err(unexpected().into());
     };
     let cache = CacheFile { fetched_at: now_secs(), account: Some(account), guides };
     cache::save(app, &cache)?;
@@ -93,10 +93,10 @@ async fn fetch_and_cache(app: &AppHandle) -> Result<CacheFile, String> {
 }
 
 /// 返回 (每条的结果, 中途停止的原因)
-async fn run_batch(app: &AppHandle, request: Request) -> Result<(Vec<ItemResult>, Option<String>), String> {
+async fn run_batch(app: &AppHandle, request: Request) -> Result<(Vec<ItemResult>, Option<String>), AppError> {
     match run_worker(app, request).await? {
         Event::Batch { results, aborted } => Ok((results, aborted)),
-        _ => Err(unexpected()),
+        _ => Err(unexpected().into()),
     }
 }
 
@@ -106,7 +106,7 @@ fn load_cache(app: AppHandle) -> Result<Option<CacheFile>, String> {
 }
 
 #[tauri::command]
-async fn refresh_list(app: AppHandle, busy: State<'_, WorkerBusy>) -> Result<CacheFile, String> {
+async fn refresh_list(app: AppHandle, busy: State<'_, WorkerBusy>) -> Result<CacheFile, AppError> {
     let _guard = BusyGuard::acquire(&busy)?;
     fetch_and_cache(&app).await
 }
@@ -117,7 +117,7 @@ async fn unsubscribe(
     app: AppHandle,
     busy: State<'_, WorkerBusy>,
     ids: Vec<u64>,
-) -> Result<BatchOutcome, String> {
+) -> Result<BatchOutcome, AppError> {
     let _guard = BusyGuard::acquire(&busy)?;
 
     let requested: Vec<u64> = dedup(ids);
@@ -128,7 +128,7 @@ async fn unsubscribe(
         .filter_map(|id| by_id.get(id).map(|g| (*g).clone()))
         .collect();
     if targets.is_empty() {
-        return Err(tr!("选中的指南都已不在订阅列表中，请先刷新", "None of the selected guides are subscribed anymore. Refresh first."));
+        return Err(tr!("选中的指南都已不在订阅列表中，请先刷新", "None of the selected guides are subscribed anymore. Refresh first.").into());
     }
 
     let ids: Vec<u64> = targets.iter().map(|g| g.id).collect();
@@ -157,7 +157,7 @@ async fn unsubscribe(
             let guides = old.guides.into_iter().filter(|g| !gone.contains(&g.id)).collect();
             let c = CacheFile { fetched_at: old.fetched_at, account: old.account, guides };
             let _ = cache::save(&app, &c);
-            (c, Some(e))
+            (c, Some(e.message))
         }
     };
 
@@ -172,11 +172,11 @@ async fn resubscribe(
     busy: State<'_, WorkerBusy>,
     ids: Vec<u64>,
     account: Option<String>,
-) -> Result<BatchOutcome, String> {
+) -> Result<BatchOutcome, AppError> {
     let _guard = BusyGuard::acquire(&busy)?;
     let ids = dedup(ids);
     if ids.is_empty() {
-        return Err(tr!("没有选择要重新订阅的指南", "No guides selected to resubscribe"));
+        return Err(tr!("没有选择要重新订阅的指南", "No guides selected to resubscribe").into());
     }
     let (mut results, aborted) = run_batch(&app, Request::Subscribe { ids, account }).await?;
 
@@ -198,7 +198,7 @@ async fn resubscribe(
         Err(e) => {
             let empty = CacheFile { fetched_at: 0, account: None, guides: Vec::new() };
             let c = cache::load(&app)?.unwrap_or(empty);
-            (c, Some(e))
+            (c, Some(e.message))
         }
     };
 
@@ -234,11 +234,11 @@ fn launch_steam() -> Result<(), String> {
 /// Steam 是否已经登录、可以操作。会短暂启动一次 Steam 子进程（不到 1 秒）。
 /// 没就绪时返回 Err，内容是原因（没运行 / 没登录）。
 #[tauri::command]
-async fn steam_ready(app: AppHandle, busy: State<'_, WorkerBusy>) -> Result<Account, String> {
+async fn steam_ready(app: AppHandle, busy: State<'_, WorkerBusy>) -> Result<Account, AppError> {
     let _guard = BusyGuard::acquire(&busy)?;
     match run_worker(&app, Request::Ping).await? {
         Event::Ready { account } => Ok(account),
-        _ => Err(unexpected()),
+        _ => Err(unexpected().into()),
     }
 }
 
