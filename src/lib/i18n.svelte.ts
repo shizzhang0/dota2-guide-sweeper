@@ -57,10 +57,9 @@ const zh = {
   'dialog.resubscribedPartial': '已重新订阅 {ok} 条，{fail} 条未成功',
   'dialog.error': '操作失败',
 
-  'confirm.more': '…等共 {n} 条',
-  'confirm.undoNote': '做完后，在结果里可以“撤销”；关掉结果就不能撤销了。',
-  'confirm.duration': '预计需要{d}。期间工具会连着 Steam，这时无法启动 Dota 2。',
-  'confirm.dota': 'Dota 2 正在运行：取消后，游戏里的指南列表可能要重启游戏才会更新。',
+  'confirm.undoNote': '完成后可在结果中撤销，关闭结果后将无法撤销。',
+  'confirm.duration': '预计耗时{d}，期间工具会占用 Steam 连接，无法启动 Dota 2。',
+  'confirm.dota': 'Dota 2 正在运行，游戏内的指南列表可能需要重启游戏后才会更新。',
   'confirm.cancel': '先不了',
 
   'report.aborted': '中途停止了：{r}。没做完的条目没有改动，确认 Steam 正常后可以重新选中再试。',
@@ -180,10 +179,9 @@ const en: Record<Key, string> = {
   'dialog.resubscribedPartial': 'Resubscribed to {ok} guides, {fail} failed',
   'dialog.error': 'Something went wrong',
 
-  'confirm.more': '…{n} in total',
-  'confirm.undoNote': 'When it’s done, you can undo it from the results. Once you close the results, it can’t be undone.',
-  'confirm.duration': 'This takes {d}. The tool stays connected to Steam meanwhile, so Dota 2 can’t be launched.',
-  'confirm.dota': 'Dota 2 is running: you may need to restart the game before its guide list updates.',
+  'confirm.undoNote': 'You can undo this from the results. Once the results are closed, it can’t be undone.',
+  'confirm.duration': 'This takes {d}. Dota 2 can’t be launched while the tool is connected to Steam.',
+  'confirm.dota': 'Dota 2 is running. The in-game guide list may not update until the game is restarted.',
   'confirm.cancel': 'Not now',
 
   'report.aborted': 'Stopped partway: {r}. Guides that weren’t processed are unchanged. Once Steam is working, select them and try again.',

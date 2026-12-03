@@ -439,12 +439,6 @@
   <Modal title={dialogTitle} onClose={closeDialog} closable={dialog !== 'progress'}>
     {#if dialog === 'confirm' && confirm}
       {@const c = confirm}
-      <ul class="preview">
-        {#each c.guides.slice(0, 8) as g (g.id)}
-          <li title={g.title}>{g.title}</li>
-        {/each}
-        {#if c.guides.length > 8}<li class="muted">{t('confirm.more', { n: c.guides.length })}</li>{/if}
-      </ul>
       <p>{t('confirm.undoNote')}</p>
       <p class="muted">{t('confirm.duration', { d: formatDuration(c.guides.length * 0.35 + 6) })}</p>
       {#if c.dotaRunning}
@@ -657,18 +651,4 @@
 
   /* 对话框里的内容 */
   :global(dialog) p { margin: 0 0 10px; }
-  .preview {
-    margin: 0 0 14px;
-    padding: 8px 12px;
-    list-style: none;
-    border: 1px solid var(--line-soft);
-    border-radius: var(--radius);
-    background: var(--sunken);
-  }
-  .preview li {
-    padding: 2px 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
 </style>
