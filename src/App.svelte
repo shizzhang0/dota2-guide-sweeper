@@ -289,6 +289,13 @@
       'subscribe',
       async () => {
         const outcome = await resubscribe(targets.map((g) => g.id), account, onProgress)
+        if (outcome.refreshError) {
+          // 刷新失败时后端返回的是旧列表，里面没有刚订阅回来的；先按结果补上，下次刷新会纠正
+          const back = new Set(outcome.results.filter((r) => r.ok).map((r) => r.id))
+          const have = new Set(outcome.cache.guides.map((g) => g.id))
+          const restored = targets.filter((g) => back.has(g.id) && !have.has(g.id))
+          outcome.cache = { ...outcome.cache, guides: [...outcome.cache.guides, ...restored] }
+        }
         applyCache(outcome.cache)
         report = { kind: 'subscribe', outcome, guides: new Map(targets.map((g) => [g.id, g])), account }
       },

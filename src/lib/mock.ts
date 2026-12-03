@@ -37,6 +37,11 @@ function fakeGuides(n: number): Guide[] {
 }
 
 const ALL = fakeGuides(120)
+// 两条 Steam 查不到详情的（作者删了、被封了）
+for (const id of [987_654_321, 987_654_322]) {
+  ALL.push({ id, title: '', owner: '', ownerName: null, tags: [], hero: null, language: null, patch: null, role: null,
+    timeCreated: 0, timeUpdated: 0, timeSubscribed: 0, upvotes: 0, downvotes: 0 })
+}
 const subscribed = new Set(ALL.map((g) => g.id))
 let fetchedAt = nowSec() - 3600
 

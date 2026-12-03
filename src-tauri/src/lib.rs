@@ -137,10 +137,17 @@ async fn unsubscribe(
 
     let (cache, refresh_error) = match fetch_and_cache(&app).await {
         Ok(c) => {
+            // 以刷新后的列表为准：报成功但还在的算失败；报失败（比如等回调超时）但其实已经不在的算成功，
+            // 这样撤销时也会把它们订阅回来
             let still: HashSet<u64> = c.guides.iter().map(|g| g.id).collect();
-            for r in results.iter_mut().filter(|r| r.ok && still.contains(&r.id)) {
-                r.ok = false;
-                r.error = Some(tr!("Steam 报告成功，但刷新后仍在订阅列表里", "Steam reported success, but it’s still subscribed after refreshing"));
+            for r in results.iter_mut() {
+                if r.ok && still.contains(&r.id) {
+                    r.ok = false;
+                    r.error = Some(tr!("Steam 报告成功，但刷新后仍在订阅列表里", "Steam reported success, but it’s still subscribed after refreshing"));
+                } else if !r.ok && !still.contains(&r.id) {
+                    r.ok = true;
+                    r.error = None;
+                }
             }
             (c, None)
         }
@@ -175,10 +182,16 @@ async fn resubscribe(
 
     let (cache, refresh_error) = match fetch_and_cache(&app).await {
         Ok(c) => {
+            // 同取消订阅：以刷新后的列表为准，两个方向都纠正
             let present: HashSet<u64> = c.guides.iter().map(|g| g.id).collect();
-            for r in results.iter_mut().filter(|r| r.ok && !present.contains(&r.id)) {
-                r.ok = false;
-                r.error = Some(tr!("Steam 报告成功，但刷新后不在订阅列表里", "Steam reported success, but it isn’t subscribed after refreshing"));
+            for r in results.iter_mut() {
+                if r.ok && !present.contains(&r.id) {
+                    r.ok = false;
+                    r.error = Some(tr!("Steam 报告成功，但刷新后不在订阅列表里", "Steam reported success, but it isn’t subscribed after refreshing"));
+                } else if !r.ok && present.contains(&r.id) {
+                    r.ok = true;
+                    r.error = None;
+                }
             }
             (c, None)
         }

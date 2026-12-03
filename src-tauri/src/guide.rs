@@ -102,6 +102,29 @@ impl Guide {
     }
 }
 
+impl Guide {
+    /// 订阅着、但 Steam 查不到详情的指南（作者删了、被封了等）。
+    /// 标题留空，界面显示成“无法获取详情”，照样可以取消订阅。
+    pub fn unavailable(id: u64) -> Self {
+        Guide {
+            id,
+            title: String::new(),
+            owner: String::new(),
+            owner_name: None,
+            tags: Vec::new(),
+            hero: None,
+            language: None,
+            patch: None,
+            role: None,
+            time_created: 0,
+            time_updated: 0,
+            time_subscribed: 0,
+            upvotes: 0,
+            downvotes: 0,
+        }
+    }
+}
+
 impl From<QueryResult> for Guide {
     fn from(r: QueryResult) -> Self {
         let mut g = Guide {
