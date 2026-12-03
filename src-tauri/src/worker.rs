@@ -9,7 +9,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use steamworks::{
-    AppIDs, AppId, Client, PublishedFileId, QueryHandle, SteamId, UGCType, UserList,
+    AppIDs, AppId, Client, FileType, PublishedFileId, QueryHandle, SteamId, UGCType, UserList,
     UserListOrder,
 };
 
@@ -174,6 +174,9 @@ fn wait_up_to<T>(client: &Client, rx: &Receiver<T>, timeout: Duration) -> Option
 /// 2. 第 1 步没覆盖到的 ID 再按 ID 补查
 ///
 /// 第 1 步走服务器，可能带缓存：多出来的（刚取消的）丢掉，缺的由第 2 步补上。
+///
+/// Dota 2 的创意工坊订阅里不只有指南，还可能有游廊自定义游戏等：只列指南，其他类型直接跳过，
+/// 也不当成“无法获取详情”。
 fn list(client: &Client) -> Result<Event, String> {
     let ugc = client.ugc();
     let local: HashSet<PublishedFileId> = ugc.subscribed_items(true).into_iter().collect();
@@ -198,15 +201,11 @@ fn list(client: &Client) -> Result<Event, String> {
             .map_err(|_| crate::tr!("订阅列表第 {page} 页：创建查询失败", "Subscription list page {page}: couldn’t create the query"))?;
         // returned 是 Steam 这一页返回的条数，包括查不到详情（已删除、被封）的；
         // items 只有查到详情的。用 returned 判断是不是最后一页，免得一条坏的让翻页提前停下
-        let (items, returned) =
+        let page_result =
             run_query(client, handle).map_err(|e| crate::tr!("订阅列表第 {page} 页：{e}", "Subscription list page {page}: {e}"))?;
-        for g in items {
-            let id = PublishedFileId(g.id);
-            if local.contains(&id) && seen.insert(id) {
-                guides.push(g);
-            }
-        }
-        emit(&Event::Progress { stage: Stage::Details, done: guides.len(), total });
+        let returned = page_result.returned;
+        page_result.collect_into(&local, &mut seen, &mut guides);
+        emit(&Event::Progress { stage: Stage::Details, done: seen.len(), total });
         if returned < QUERY_PAGE || seen.len() == total {
             break;
         }
@@ -217,13 +216,10 @@ fn list(client: &Client) -> Result<Event, String> {
         let handle = ugc
             .query_items(chunk.to_vec())
             .map_err(|_| crate::tr!("补查第 {} 批：创建查询失败", "Detail batch {}: couldn’t create the query", i + 1))?;
-        let (items, _) = run_query(client, handle).map_err(|e| crate::tr!("补查第 {} 批：{e}", "Detail batch {}: {e}", i + 1))?;
-        for g in items {
-            if seen.insert(PublishedFileId(g.id)) {
-                guides.push(g);
-            }
-        }
-        emit(&Event::Progress { stage: Stage::Details, done: guides.len(), total });
+        run_query(client, handle)
+            .map_err(|e| crate::tr!("补查第 {} 批：{e}", "Detail batch {}: {e}", i + 1))?
+            .collect_into(&local, &mut seen, &mut guides);
+        emit(&Event::Progress { stage: Stage::Details, done: seen.len(), total });
     }
 
     // 还是查不到详情的也列出来，这类指南最该清理
@@ -378,15 +374,87 @@ fn pump_for(client: &Client, d: Duration) {
     }
 }
 
-/// 返回查到详情的指南，以及 Steam 这次返回的总条数（含查不到详情的）
-fn run_query(client: &Client, handle: QueryHandle) -> Result<(Vec<Guide>, usize), String> {
+/// 只有这种类型是指南（已在真实账号上确认：订阅的指南都是这个类型）
+fn is_guide(file_type: FileType) -> bool {
+    file_type == FileType::IntegratedGuide
+}
+
+/// 一次查询的结果
+struct QueryPage {
+    /// 查到详情的指南
+    guides: Vec<Guide>,
+    /// 查到详情、但不是指南的（自定义游戏等）
+    others: Vec<u64>,
+    /// Steam 这次返回的总条数，含查不到详情的
+    returned: usize,
+}
+
+impl QueryPage {
+    /// 把本地订阅里有的收进来：指南放进 `guides`，其他类型只记为已见过（不列出、也不算查不到）
+    fn collect_into(self, local: &HashSet<PublishedFileId>, seen: &mut HashSet<PublishedFileId>, guides: &mut Vec<Guide>) {
+        for g in self.guides {
+            let id = PublishedFileId(g.id);
+            if local.contains(&id) && seen.insert(id) {
+                guides.push(g);
+            }
+        }
+        for id in self.others.into_iter().map(PublishedFileId) {
+            if local.contains(&id) {
+                seen.insert(id);
+            }
+        }
+    }
+}
+
+fn run_query(client: &Client, handle: QueryHandle) -> Result<QueryPage, String> {
     let (tx, rx) = mpsc::channel();
     handle.fetch(move |res| {
-        let _ = tx.send(res.map(|r| (r.iter().flatten().map(Guide::from).collect::<Vec<_>>(), r.returned_results() as usize)));
+        let _ = tx.send(res.map(|r| {
+            let mut page = QueryPage { guides: Vec::new(), others: Vec::new(), returned: r.returned_results() as usize };
+            for item in r.iter().flatten() {
+                if is_guide(item.file_type) {
+                    page.guides.push(Guide::from(item));
+                } else {
+                    page.others.push(item.published_file_id.0);
+                }
+            }
+            page
+        }));
     });
     match wait(client, &rx) {
         Some(Ok(items)) => Ok(items),
         Some(Err(e)) => Err(crate::tr!("查询出错 {e:?}", "Query failed: {e:?}")),
         None => Err(crate::tr!("查询超时", "Query timed out")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn guide(id: u64) -> Guide {
+        Guide { title: format!("guide {id}"), ..Guide::unavailable(id) }
+    }
+
+    #[test]
+    fn only_integrated_guides_count_as_guides() {
+        assert!(is_guide(FileType::IntegratedGuide));
+        for t in [FileType::Community, FileType::Game, FileType::WebGuide, FileType::Collection, FileType::GameManagedItem] {
+            assert!(!is_guide(t));
+        }
+    }
+
+    #[test]
+    fn other_types_are_skipped_not_listed_as_unavailable() {
+        let local: HashSet<PublishedFileId> = [1, 2, 3, 4].into_iter().map(PublishedFileId).collect();
+        let mut seen = HashSet::new();
+        let mut guides = Vec::new();
+        // 1、2 是指南，3 是自定义游戏，4 查不到详情；9 不在本地订阅里（服务器缓存里刚取消的）
+        QueryPage { guides: vec![guide(1), guide(2), guide(9)], others: vec![3], returned: 4 }
+            .collect_into(&local, &mut seen, &mut guides);
+        assert_eq!(guides.iter().map(|g| g.id).collect::<Vec<_>>(), vec![1, 2]);
+        let mut missing: Vec<u64> = local.iter().filter(|id| !seen.contains(id)).map(|id| id.0).collect();
+        missing.sort();
+        assert_eq!(missing, vec![4]);
     }
 }

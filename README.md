@@ -84,6 +84,7 @@ Project page: <https://github.com/shizzhang0/dota2-guide-sweeper>
 - The list remembers which Steam account it belongs to; if a different account is signed in, the tool refuses to act,
   so switching accounts can't lead to mistakes.
 - Cleanup only: subscribe to new guides in the game. Resubscribing is only used for "Undo".
+- Only guides are listed. Other Dota 2 Workshop subscriptions, such as Arcade custom games, are left alone.
 
 ## Development
 
