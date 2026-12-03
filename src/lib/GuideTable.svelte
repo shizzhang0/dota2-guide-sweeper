@@ -105,6 +105,7 @@
 
   /** 半年没更新偏旧，一年以上算过时 */
   function ageClass(unix: number): string {
+    if (!unix) return '' // 没有更新时间（查不到详情的指南）：显示“—”，保持灰色
     const days = (now - unix) / 86400
     return days >= 365 ? 'stale' : days >= 180 ? 'mid' : ''
   }
