@@ -53,5 +53,12 @@ pub fn save(app: &AppHandle, cache: &CacheFile) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| crate::tr!("创建数据目录失败：{e}", "Couldn’t create the data folder: {e}"))?;
     }
     let json = serde_json::to_string(cache).unwrap();
-    std::fs::write(&path, json).map_err(|e| crate::tr!("写入缓存失败：{e}", "Couldn’t write the cache: {e}"))
+    // 先写临时文件再替换：写到一半崩溃也不会留下坏的缓存，读的时候也不会读到写了一半的
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, json)
+        .and_then(|_| std::fs::rename(&tmp, &path))
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            crate::tr!("写入缓存失败：{e}", "Couldn’t write the cache: {e}")
+        })
 }

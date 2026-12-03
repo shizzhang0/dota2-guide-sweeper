@@ -132,16 +132,21 @@ fn current_account(client: &Client) -> Account {
     }
 }
 
-/// 列表属于另一个账号时拒绝执行，避免对着别的账号的订阅操作
+/// 列表属于另一个账号、或不知道属于哪个账号时拒绝执行，避免对着别的账号的订阅操作
 fn check_account(client: &Client, expected: Option<&str>) -> Result<(), String> {
     let current = current_account(client);
     match expected {
-        Some(id) if id != current.steam_id => Err(crate::tr!(
+        Some(id) if id == current.steam_id => Ok(()),
+        Some(_) => Err(crate::tr!(
             "Steam 当前登录的账号是“{}”，与列表所属账号不一致。请先点击“刷新”，确认要操作的账号。",
             "Steam is signed in as “{}”, which isn’t the account this list belongs to. Click “Refresh” first and make sure it’s the right account.",
             current.name
         )),
-        _ => Ok(()),
+        // 不知道列表属于哪个账号（比如旧版本留下的缓存）：不冒险操作，先刷新一次就有了
+        None => Err(crate::tr!(
+            "列表里没有账号信息，无法确认要操作的账号。请先点击“刷新”。",
+            "The list doesn’t say which account it belongs to. Click “Refresh” first."
+        )),
     }
 }
 
@@ -312,7 +317,9 @@ fn batch(client: &Client, ids: &[u64], subscribe: bool) -> Event {
         let outcome = loop {
             match call_once(client, PublishedFileId(id), subscribe) {
                 Ok(()) => break Ok(()),
-                Err(e) if attempt > BATCH_RETRIES => break Err(e),
+                // 等回调超时不重试：再等一遍多半还是超时，而且请求可能其实已经生效（做完后刷新列表会核对）
+                Err(CallError::Timeout) => break Err(CallError::Timeout.to_string()),
+                Err(e) if attempt > BATCH_RETRIES => break Err(e.to_string()),
                 Err(_) => {
                     // 退避：1 秒、2 秒……期间继续泵回调
                     pump_for(client, Duration::from_secs(attempt as u64));
@@ -330,7 +337,23 @@ fn batch(client: &Client, ids: &[u64], subscribe: bool) -> Event {
     Event::Batch { results, aborted }
 }
 
-fn call_once(client: &Client, id: PublishedFileId, subscribe: bool) -> Result<(), String> {
+enum CallError {
+    /// Steam 回调报了错
+    Steam(String),
+    /// 等不到回调
+    Timeout,
+}
+
+impl std::fmt::Display for CallError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CallError::Steam(e) => f.write_str(e),
+            CallError::Timeout => f.write_str(&crate::tr!("等待 Steam 响应超时", "Timed out waiting for Steam")),
+        }
+    }
+}
+
+fn call_once(client: &Client, id: PublishedFileId, subscribe: bool) -> Result<(), CallError> {
     let (tx, rx) = mpsc::channel();
     let cb = move |r| {
         let _ = tx.send(r);
@@ -342,8 +365,8 @@ fn call_once(client: &Client, id: PublishedFileId, subscribe: bool) -> Result<()
     }
     match wait_up_to(client, &rx, ITEM_TIMEOUT) {
         Some(Ok(())) => Ok(()),
-        Some(Err(e)) => Err(crate::tr!("Steam 返回错误：{e:?}", "Steam returned an error: {e:?}")),
-        None => Err(crate::tr!("等待 Steam 响应超时", "Timed out waiting for Steam")),
+        Some(Err(e)) => Err(CallError::Steam(crate::tr!("Steam 返回错误：{e:?}", "Steam returned an error: {e:?}"))),
+        None => Err(CallError::Timeout),
     }
 }
 
