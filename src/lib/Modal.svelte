@@ -22,25 +22,31 @@
   let dialog: HTMLDialogElement
 
   // 不用 showModal()，免得标题栏也被挡住（见 modals.svelte.ts）
+  let entry: ReturnType<typeof trackModal> | null = null
   $effect(() => {
-    const untrack = trackModal()
+    const m = trackModal()
+    entry = m
     dialog.show()
     return () => {
       dialog.close()
-      untrack()
+      m.close()
+      entry = null
     }
   })
 
+  // 听整个窗口的按键：焦点不在对话框里（比如点了遮罩、标题栏）时 Esc 也能关
   function onKey(e: KeyboardEvent) {
-    if (e.key !== 'Escape') return
+    if (e.key !== 'Escape' || !entry?.isTop()) return
     e.preventDefault()
     if (closable) onClose()
   }
 </script>
 
+<svelte:window onkeydown={onKey} />
+
 <!-- 遮罩从标题栏下面开始，标题栏一直能拖动、最小化、关闭 -->
 <div class="backdrop" aria-hidden="true"></div>
-<dialog bind:this={dialog} class:wide onkeydown={onKey} aria-modal="true" aria-labelledby="modal-title">
+<dialog bind:this={dialog} class:wide aria-modal="true" aria-labelledby="modal-title">
   <h2 id="modal-title">{title}</h2>
   <div class="content">{@render children()}</div>
   {#if actions}

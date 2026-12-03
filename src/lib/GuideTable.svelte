@@ -191,7 +191,8 @@
   }
   table {
     width: 100%;
-    min-width: 960px;
+    /* 窗口最小宽 1000px 时表格可用约 940px（减去边距、边框、滚动条），不能超过它，否则出现横向滚动条 */
+    min-width: 900px;
     border-collapse: separate;
     border-spacing: 0;
     table-layout: fixed;

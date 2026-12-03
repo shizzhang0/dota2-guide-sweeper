@@ -22,6 +22,7 @@ const zh = {
 
   'bar.total': '共 {n} 条',
   'bar.selected': '已选 {n} 条',
+  'bar.hiddenSelected': '，其中 {h} 条不在当前筛选结果中',
   'bar.deselect': '取消选择',
   'bar.unsubscribe': '取消订阅',
   'bar.unsubscribeN': '取消订阅 {n} 条',
@@ -65,6 +66,11 @@ const zh = {
   'confirm.duration': '预计耗时{d}，期间工具会占用 Steam 连接，无法启动 Dota 2。',
   'confirm.dota': 'Dota 2 正在运行，游戏内的指南列表可能需要重启游戏后才会更新。',
   'confirm.cancel': '返回',
+
+  'quit.title': '确定退出？',
+  'quit.body': '操作尚未完成，现在退出会中断操作。已处理的指南将保持当前状态。',
+  'quit.wait': '继续等待',
+  'quit.confirm': '退出',
 
   'report.aborted': '操作已中止：{r}。未处理的指南保持不变，请确认 Steam 正常后重新选择并重试。',
   'report.failedNote': '未成功的指南仍在订阅中，可稍后重试。',
@@ -147,6 +153,7 @@ const en: Record<Key, string> = {
 
   'bar.total': '{n} {n:guide|guides}',
   'bar.selected': '{n} selected',
+  'bar.hiddenSelected': ' ({h} hidden by the current filters)',
   'bar.deselect': 'Clear selection',
   'bar.unsubscribe': 'Unsubscribe',
   'bar.unsubscribeN': 'Unsubscribe {n}',
@@ -191,6 +198,11 @@ const en: Record<Key, string> = {
   'confirm.duration': 'This takes {d}. Dota 2 can’t be launched while the tool is connected to Steam.',
   'confirm.dota': 'Dota 2 is running. The in-game guide list may not update until the game is restarted.',
   'confirm.cancel': 'Not now',
+
+  'quit.title': 'Quit now?',
+  'quit.body': 'The operation isn’t finished. Quitting now stops it; guides already processed stay as they are.',
+  'quit.wait': 'Keep waiting',
+  'quit.confirm': 'Quit',
 
   'report.aborted': 'Stopped partway: {r}. Guides that weren’t processed are unchanged. Once Steam is working, select them and try again.',
   'report.failedNote': 'Guides that failed are still subscribed. You can try again later.',
