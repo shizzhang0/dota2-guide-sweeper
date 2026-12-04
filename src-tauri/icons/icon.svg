@@ -1,8 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="1024" height="1024">
   <!--
-    应用图标的源文件（2026-11-30 和用户定：草稿 A「扫帚」）。改了它就重新生成各尺寸：
+    应用图标的源文件（2026-11-30 和用户定：草稿 A「扫帚」）。改了它就重新生成 icon.ico：
       npx tauri icon src-tauri/icons/icon.svg -o src-tauri/icons
-    然后删掉生成的 android/、ios/、icon.icns、Square*.png、StoreLogo.png（只做 Windows 桌面端）。
+    然后只留 icon.ico，其余生成的文件（android/、ios/、icon.icns、各尺寸 PNG）全部删掉：
+    只做 Windows 绿色版，exe 和窗口图标都只用 icon.ico。
     和 dota2-game-helper2、dota2-highlight-recorder 同一套：锈红毛边方块 + 挖空图形，
     挖空处透明，任务栏、桌面从里面透出来；不用 Dota 2 标志的构图（那是 Valve 的商标）。
     挖空的是一把扫帚和两颗碎屑——程序做的就是把过时的指南订阅扫掉。
