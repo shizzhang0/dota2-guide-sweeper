@@ -291,16 +291,7 @@
     await runSteam(
       'subscribe',
       async () => {
-        const outcome = await resubscribe(targets.map((g) => g.id), account, onProgress)
-        if (outcome.refreshError) {
-          // 刷新失败时后端返回的是旧列表（读不了时是空的），里面没有刚订阅回来的；
-          // 以界面手上的列表为准，按结果补上，下次刷新会纠正
-          const base = cache ?? outcome.cache
-          const back = new Set(outcome.results.filter((r) => r.ok).map((r) => r.id))
-          const have = new Set(base.guides.map((g) => g.id))
-          const restored = targets.filter((g) => back.has(g.id) && !have.has(g.id))
-          outcome.cache = { ...base, guides: [...base.guides, ...restored] }
-        }
+        const outcome = await resubscribe(targets, account, onProgress)
         applyCache(outcome.cache)
         report = { kind: 'subscribe', outcome, guides: new Map(targets.map((g) => [g.id, g])), account }
       },
@@ -328,13 +319,12 @@
   const progressText = $derived.by(() => {
     if (!progress) return t('progress.connecting')
     const n = { done: progress.done, total: progress.total }
-    // 批量操作做完后会重新拉一次列表来核对
-    const verify = (text: string) => (busy !== 'refresh' ? t('progress.verify', { text }) : text)
     switch (progress.stage) {
       case 'unsubscribe': return t('progress.unsubscribe', n)
       case 'subscribe': return t('progress.subscribe', n)
-      case 'details': return verify(t('progress.details', n))
-      case 'names': return verify(t('progress.names', n))
+      case 'verify': return t('progress.verify')
+      case 'details': return t('progress.details', n)
+      case 'names': return t('progress.names', n)
     }
   })
 
@@ -491,7 +481,8 @@
     {#if dialog === 'confirm' && confirm}
       {@const c = confirm}
       <p>{t('confirm.undoNote')}</p>
-      <p class="muted">{t('confirm.duration', { d: formatDuration(c.guides.length * 0.35 + 6) })}</p>
+      <!-- 每条约 0.35 秒；另加连接 Steam 和做完后核对的几秒（不再重新拉整个列表） -->
+      <p class="muted">{t('confirm.duration', { d: formatDuration(c.guides.length * 0.35 + 3) })}</p>
       {#if c.dotaRunning}
         <p class="warn">{t('confirm.dota')}</p>
       {/if}
@@ -509,9 +500,6 @@
       {#if failed.length > 0}
         <!-- 正文不列指南，只说怎么处理没成功的 -->
         <p class="muted">{t(r.kind === 'unsubscribe' ? 'report.failedNote' : 'report.failedNoteResub')}</p>
-      {/if}
-      {#if r.outcome.refreshError}
-        <p class="warn">{t('report.refreshError', { e: r.outcome.refreshError })}</p>
       {/if}
       {#if r.kind === 'unsubscribe' && okCount > 0}
         <p class="muted">{t('report.undoHint')}</p>

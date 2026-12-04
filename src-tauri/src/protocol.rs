@@ -35,6 +35,8 @@ pub enum Stage {
     Unsubscribe,
     /// 重新订阅
     Subscribe,
+    /// 做完后等本地订阅列表更新、核对结果
+    Verify,
 }
 
 /// 单条取消 / 订阅的结果
@@ -62,8 +64,9 @@ pub enum Event {
     /// Ping 的回复：Steam 已登录
     Ready { account: Account },
     Guides { guides: Vec<Guide>, account: Account },
-    /// `aborted`：中途停止的原因（Steam 断开、连续失败）；停止后没做的条目也在 results 里
-    Batch { results: Vec<ItemResult>, aborted: Option<String> },
+    /// `aborted`：中途停止的原因（Steam 断开、连续失败）；停止后没做的条目也在 results 里。
+    /// `subscribed`：做完后本地订阅列表里的全部 ID，界面进程用它核对每一条的结果
+    Batch { results: Vec<ItemResult>, aborted: Option<String>, subscribed: Vec<u64> },
     Error {
         message: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
