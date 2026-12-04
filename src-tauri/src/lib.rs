@@ -51,10 +51,8 @@ struct ProgressPayload {
 #[serde(rename_all = "camelCase")]
 struct BatchOutcome {
     results: Vec<ItemResult>,
-    /// 操作后的最新列表
+    /// 操作后的列表：在操作前的列表上去掉取消掉的、加上订阅回来的
     cache: CacheFile,
-    /// 操作后重新拉列表失败时的原因（这时 cache 是根据结果推算的）
-    refresh_error: Option<String>,
     /// 中途停止的原因（Steam 断开、连续失败）
     aborted: Option<String>,
 }
@@ -92,10 +90,15 @@ async fn fetch_and_cache(app: &AppHandle) -> Result<CacheFile, AppError> {
     Ok(cache)
 }
 
+/// 执行批量操作，并按子进程做完后读到的本地订阅列表纠正每一条的结果。
 /// 返回 (每条的结果, 中途停止的原因)
 async fn run_batch(app: &AppHandle, request: Request) -> Result<(Vec<ItemResult>, Option<String>), AppError> {
+    let subscribe = matches!(request, Request::Subscribe { .. });
     match run_worker(app, request).await? {
-        Event::Batch { results, aborted } => Ok((results, aborted)),
+        Event::Batch { mut results, aborted, subscribed } => {
+            reconcile(&mut results, &subscribed.into_iter().collect(), subscribe);
+            Ok((results, aborted))
+        }
         _ => Err(unexpected().into()),
     }
 }
@@ -111,7 +114,9 @@ async fn refresh_list(app: AppHandle, busy: State<'_, WorkerBusy>) -> Result<Cac
     fetch_and_cache(&app).await
 }
 
-/// 批量取消订阅：逐条取消 → 重新拉列表核对。
+/// 批量取消订阅：逐条取消 → 核对 → 从列表里去掉取消掉的。
+///
+/// 不再重新拉整个列表：核对只需要本地订阅 ID（子进程做完就读了），其他指南的详情没变。
 #[tauri::command]
 async fn unsubscribe(
     app: AppHandle,
@@ -133,74 +138,71 @@ async fn unsubscribe(
 
     let ids: Vec<u64> = targets.iter().map(|g| g.id).collect();
     let account = old.account.as_ref().map(|a| a.steam_id.clone());
-    let (mut results, aborted) = run_batch(&app, Request::Unsubscribe { ids, account }).await?;
+    let (results, aborted) = run_batch(&app, Request::Unsubscribe { ids, account }).await?;
 
-    let (cache, refresh_error) = match fetch_and_cache(&app).await {
-        Ok(c) => {
-            reconcile(&mut results, &c, false);
-            (c, None)
-        }
-        Err(e) => {
-            // 拉列表失败：按回调结果从旧缓存里删掉，下次刷新会纠正
-            let gone: HashSet<u64> = results.iter().filter(|r| r.ok).map(|r| r.id).collect();
-            let guides = old.guides.into_iter().filter(|g| !gone.contains(&g.id)).collect();
-            let c = CacheFile { fetched_at: old.fetched_at, account: old.account, guides };
-            let _ = cache::save(&app, &c);
-            (c, Some(e.message))
-        }
-    };
-
-    Ok(BatchOutcome { results, cache, refresh_error, aborted })
+    let guides = without_unsubscribed(old.guides, &results);
+    let cache = CacheFile { fetched_at: old.fetched_at, account: old.account, guides };
+    // 存不进去也不影响这次的结果（界面用返回的列表）；下次打开时会重新刷新
+    let _ = cache::save(&app, &cache);
+    Ok(BatchOutcome { results, cache, aborted })
 }
 
-/// 重新订阅（撤销）：逐条订阅 → 重新拉列表核对。
+/// 重新订阅（撤销）：逐条订阅 → 核对 → 把订阅回来的加回列表。
+/// `guides` 是界面手上这些指南的数据（取消前的详情），加回列表时直接用，不用再向 Steam 查。
 /// `account` 是刚才取消订阅时列表所属账号的 SteamID64，和当前登录的不一致时拒绝执行。
 #[tauri::command]
 async fn resubscribe(
     app: AppHandle,
     busy: State<'_, WorkerBusy>,
-    ids: Vec<u64>,
+    guides: Vec<guide::Guide>,
     account: Option<String>,
 ) -> Result<BatchOutcome, AppError> {
     let _guard = BusyGuard::acquire(&busy)?;
-    let ids = dedup(ids);
+    let ids = dedup(guides.iter().map(|g| g.id).collect());
     if ids.is_empty() {
         return Err(tr!("没有选择要重新订阅的指南", "No guides selected to resubscribe").into());
     }
-    let (mut results, aborted) = run_batch(&app, Request::Subscribe { ids, account }).await?;
+    let base = cache::load(&app)?.ok_or_else(|| tr!("还没有订阅列表，请先刷新", "There’s no subscription list yet. Refresh first."))?;
+    let (results, aborted) = run_batch(&app, Request::Subscribe { ids, account }).await?;
 
-    let (cache, refresh_error) = match fetch_and_cache(&app).await {
-        Ok(c) => {
-            reconcile(&mut results, &c, true);
-            (c, None)
-        }
-        Err(e) => {
-            // 拉列表失败：返回旧缓存，界面按结果把订阅回来的补上。
-            // 旧缓存也读不了时返回空列表（界面会改用自己手上的列表），不能因此把已经做完的结果丢掉
-            let empty = CacheFile { fetched_at: 0, account: None, guides: Vec::new() };
-            let c = cache::load(&app).ok().flatten().unwrap_or(empty);
-            (c, Some(e.message))
-        }
-    };
-
-    Ok(BatchOutcome { results, cache, refresh_error, aborted })
+    let restored = with_resubscribed(base.guides, guides, &results);
+    let cache = CacheFile { fetched_at: base.fetched_at, account: base.account, guides: restored };
+    let _ = cache::save(&app, &cache);
+    Ok(BatchOutcome { results, cache, aborted })
 }
 
-/// 以刷新后的列表为准纠正每一条的结果，两个方向都纠正。`subscribe` 为 true 表示重新订阅（做完应在列表里），
-/// false 表示取消订阅（做完应不在）。
+/// 取消订阅后的列表：去掉核对后确认已取消的
+fn without_unsubscribed(guides: Vec<guide::Guide>, results: &[ItemResult]) -> Vec<guide::Guide> {
+    let gone: HashSet<u64> = results.iter().filter(|r| r.ok).map(|r| r.id).collect();
+    guides.into_iter().filter(|g| !gone.contains(&g.id)).collect()
+}
+
+/// 重新订阅后的列表：把核对后确认已订阅、列表里还没有的加回去
+fn with_resubscribed(
+    mut list: Vec<guide::Guide>,
+    candidates: Vec<guide::Guide>,
+    results: &[ItemResult],
+) -> Vec<guide::Guide> {
+    let back: HashSet<u64> = results.iter().filter(|r| r.ok).map(|r| r.id).collect();
+    let mut have: HashSet<u64> = list.iter().map(|g| g.id).collect();
+    list.extend(candidates.into_iter().filter(|g| back.contains(&g.id) && have.insert(g.id)));
+    list
+}
+
+/// 以子进程做完后读到的本地订阅列表为准纠正每一条的结果，两个方向都纠正。
+/// `subscribe` 为 true 表示重新订阅（做完应在列表里），false 表示取消订阅（做完应不在）。
 ///
 /// - 报成功但列表不符的算失败；
 /// - 报失败（比如等回调超时）但列表其实已经符合的算成功，这样撤销时也会把它们订阅回来。
-fn reconcile(results: &mut [ItemResult], refreshed: &CacheFile, subscribe: bool) {
-    let present: HashSet<u64> = refreshed.guides.iter().map(|g| g.id).collect();
+fn reconcile(results: &mut [ItemResult], present: &HashSet<u64>, subscribe: bool) {
     for r in results.iter_mut() {
         let done = present.contains(&r.id) == subscribe;
         if r.ok && !done {
             r.ok = false;
             r.error = Some(if subscribe {
-                tr!("Steam 报告成功，但刷新后不在订阅列表里", "Steam reported success, but it isn’t subscribed after refreshing")
+                tr!("Steam 报告成功，但核对时不在订阅列表里", "Steam reported success, but it wasn’t subscribed when checked")
             } else {
-                tr!("Steam 报告成功，但刷新后仍在订阅列表里", "Steam reported success, but it’s still subscribed after refreshing")
+                tr!("Steam 报告成功，但核对时仍在订阅列表里", "Steam reported success, but it was still subscribed when checked")
             });
         } else if !r.ok && done {
             r.ok = true;
@@ -306,15 +308,23 @@ mod tests {
         ItemResult { id, ok, error: if ok { None } else { Some("超时".into()) } }
     }
 
-    fn list(ids: &[u64]) -> CacheFile {
-        CacheFile { fetched_at: 0, account: None, guides: ids.iter().map(|&id| guide::Guide::unavailable(id)).collect() }
+    fn present(ids: &[u64]) -> HashSet<u64> {
+        ids.iter().copied().collect()
+    }
+
+    fn guides(ids: &[u64]) -> Vec<guide::Guide> {
+        ids.iter().map(|&id| guide::Guide::unavailable(id)).collect()
+    }
+
+    fn ids(list: &[guide::Guide]) -> Vec<u64> {
+        list.iter().map(|g| g.id).collect()
     }
 
     #[test]
     fn unsubscribe_is_corrected_both_ways() {
         // 1：报成功、确实不在了；2：报成功、却还在；3：报失败、其实不在了；4：报失败、确实还在
         let mut results = vec![item(1, true), item(2, true), item(3, false), item(4, false)];
-        reconcile(&mut results, &list(&[2, 4, 9]), false);
+        reconcile(&mut results, &present(&[2, 4, 9]), false);
         let oks: Vec<bool> = results.iter().map(|r| r.ok).collect();
         assert_eq!(oks, [true, false, true, false]);
         assert!(results[1].error.is_some());
@@ -326,11 +336,26 @@ mod tests {
     fn resubscribe_is_corrected_both_ways() {
         // 1：报成功、确实回来了；2：报成功、却不在；3：报失败、其实回来了；4：报失败、确实不在
         let mut results = vec![item(1, true), item(2, true), item(3, false), item(4, false)];
-        reconcile(&mut results, &list(&[1, 3, 9]), true);
+        reconcile(&mut results, &present(&[1, 3, 9]), true);
         let oks: Vec<bool> = results.iter().map(|r| r.ok).collect();
         assert_eq!(oks, [true, false, true, false]);
         assert!(results[1].error.is_some());
         assert!(results[2].error.is_none());
+    }
+
+    #[test]
+    fn unsubscribed_guides_leave_the_list() {
+        // 只去掉确认已取消的（1、3）；失败的（2）和没处理的（4、5）都留着，顺序不变
+        let results = vec![item(1, true), item(2, false), item(3, true)];
+        assert_eq!(ids(&without_unsubscribed(guides(&[5, 1, 2, 3, 4]), &results)), [5, 2, 4]);
+    }
+
+    #[test]
+    fn resubscribed_guides_come_back_once() {
+        // 确认已订阅的（1、3）加回末尾；失败的（2）不加；列表里已经有的（3）不重复
+        let results = vec![item(1, true), item(2, false), item(3, true)];
+        let list = with_resubscribed(guides(&[7, 3]), guides(&[1, 2, 3]), &results);
+        assert_eq!(ids(&list), [7, 3, 1]);
     }
 
     #[test]

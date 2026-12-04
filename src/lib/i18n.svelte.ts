@@ -49,7 +49,7 @@ const zh = {
   'progress.subscribe': '正在重新订阅（{done} / {total}）',
   'progress.details': '正在获取订阅（{done} / {total}）',
   'progress.names': '正在获取作者名（{done} / {total}）',
-  'progress.verify': '核对结果：{text}',
+  'progress.verify': '正在核对结果…',
   'progress.noDota': '完成前请勿启动 Dota 2。',
 
   'dialog.confirm': '取消订阅 {n} 条指南？',
@@ -77,7 +77,6 @@ const zh = {
   'report.failedNoteResub': '未成功的指南尚未恢复订阅，可在游戏中重新订阅。',
   'report.undoHint': '关闭后将无法撤销。',
   'report.backInList': '指南已恢复到列表中。',
-  'report.refreshError': '操作完成后刷新列表失败（{e}）。当前列表根据操作结果推算，建议稍后手动刷新。',
   'report.undo': '撤销',
   'common.ok': '确定',
 
@@ -185,7 +184,7 @@ const en: Record<Key, string> = {
   'progress.subscribe': 'Resubscribing ({done} / {total})',
   'progress.details': 'Fetching subscriptions ({done} / {total})',
   'progress.names': 'Fetching author names ({done} / {total})',
-  'progress.verify': 'Checking results: {text}',
+  'progress.verify': 'Checking the results…',
   'progress.noDota': 'Don’t launch Dota 2 until this finishes.',
 
   'dialog.confirm': 'Unsubscribe from {n} {n:guide|guides}?',
@@ -213,7 +212,6 @@ const en: Record<Key, string> = {
   'report.failedNoteResub': 'Guides that failed were not resubscribed. You can resubscribe to them in the game.',
   'report.undoHint': 'This can’t be undone once the dialog is closed.',
   'report.backInList': 'The guides are back in your list.',
-  'report.refreshError': 'Couldn’t reload the list afterwards ({e}). The list shown is estimated from the results; refresh later to be sure.',
   'report.undo': 'Undo',
   'common.ok': 'OK',
 

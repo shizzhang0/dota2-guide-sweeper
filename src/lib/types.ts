@@ -37,7 +37,8 @@ export interface CacheFile {
   guides: Guide[]
 }
 
-export type Stage = 'details' | 'names' | 'unsubscribe' | 'subscribe'
+/** verify：批量操作做完后等本地订阅列表更新、核对结果 */
+export type Stage = 'details' | 'names' | 'unsubscribe' | 'subscribe' | 'verify'
 
 export interface Progress {
   stage: Stage
@@ -55,8 +56,8 @@ export interface ItemResult {
 /** 与 src-tauri/src/lib.rs 的 BatchOutcome 对应 */
 export interface BatchOutcome {
   results: ItemResult[]
+  /** 操作后的列表：在操作前的列表上去掉取消掉的、加上订阅回来的 */
   cache: CacheFile
-  refreshError: string | null
   /** 中途停止的原因（Steam 断开、连续失败） */
   aborted: string | null
 }

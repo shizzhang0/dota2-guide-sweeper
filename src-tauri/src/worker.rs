@@ -36,6 +36,8 @@ const BATCH_RETRIES: u32 = 2;
 const MAX_CONSECUTIVE_FAILURES: u32 = 3;
 /// 批量操作里单条等待回调的上限；正常不到 1 秒
 const ITEM_TIMEOUT: Duration = Duration::from_secs(15);
+/// 做完后等本地订阅列表更新的上限。回调成功后约 1 秒才更新（见 docs/steamworks-notes.md）
+const VERIFY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// 界面进程不在了（退出、崩溃）时子进程的退出码
 const EXIT_PARENT_GONE: i32 = 3;
@@ -287,8 +289,8 @@ fn fill_owner_names(client: &Client, guides: &mut [Guide]) {
 /// 逐条取消（或重新订阅）。一次只处理一条，两条之间稍停一下；
 /// 失败的自动重试，仍失败的记下原因，不中断后面的条目。
 ///
-/// 这里只看 Steam 回调的结果。回调成功后本地订阅列表要过一会儿才刷新，
-/// 所以是否真的生效由界面进程在全部做完后重新拉一次列表来核对。
+/// 这里只看 Steam 回调的结果；是否真的生效，做完后由 [`settle`] 读本地订阅列表，
+/// 交给界面进程核对。
 fn batch(client: &Client, ids: &[u64], subscribe: bool) -> Event {
     let stage = if subscribe { Stage::Subscribe } else { Stage::Unsubscribe };
     let total = ids.len();
@@ -321,7 +323,7 @@ fn batch(client: &Client, ids: &[u64], subscribe: bool) -> Event {
         let outcome = loop {
             match call_once(client, PublishedFileId(id), subscribe) {
                 Ok(()) => break Ok(()),
-                // 等回调超时不重试：再等一遍多半还是超时，而且请求可能其实已经生效（做完后刷新列表会核对）
+                // 等回调超时不重试：再等一遍多半还是超时，而且请求可能其实已经生效（做完后会核对）
                 Err(CallError::Timeout) => break Err(CallError::Timeout.to_string()),
                 Err(e) if attempt > BATCH_RETRIES => break Err(e.to_string()),
                 Err(_) => {
@@ -336,9 +338,34 @@ fn batch(client: &Client, ids: &[u64], subscribe: bool) -> Event {
         emit(&Event::Progress { stage, done: i + 1, total });
         pump_for(client, BATCH_INTERVAL);
     }
-    // 收尾：让最后几条的状态在本地落定，界面进程接着就会重新拉列表
-    pump_for(client, Duration::from_secs(1));
-    Event::Batch { results, aborted }
+    let subscribed = settle(client, &results, subscribe);
+    Event::Batch { results, aborted, subscribed }
+}
+
+/// 回调成功后，本地订阅列表（`subscribed_items()`）要过约 1 秒才更新。一边泵回调一边重读，
+/// 等报成功的条目都在列表里体现出来（订阅的在、取消的不在），最多等 [`VERIFY_TIMEOUT`]。
+/// 返回最后读到的全部订阅 ID。
+///
+/// 只读本地列表，不查服务器、不查作者名，所以很快；报失败的条目不等，
+/// 它们如果其实已经生效，读到的列表里也会体现，界面进程核对时会纠正。
+fn settle(client: &Client, results: &[ItemResult], subscribe: bool) -> Vec<u64> {
+    let ugc = client.ugc();
+    let expected = results.iter().filter(|r| r.ok).count();
+    let start = Instant::now();
+    let mut last_done = None;
+    loop {
+        client.run_callbacks();
+        let present: HashSet<u64> = ugc.subscribed_items(true).into_iter().map(|id| id.0).collect();
+        let done = results.iter().filter(|r| r.ok && present.contains(&r.id) == subscribe).count();
+        if last_done != Some(done) {
+            last_done = Some(done);
+            emit(&Event::Progress { stage: Stage::Verify, done, total: expected });
+        }
+        if done == expected || start.elapsed() >= VERIFY_TIMEOUT {
+            return present.into_iter().collect();
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
 }
 
 enum CallError {

@@ -78,11 +78,13 @@ export async function mockBatch(ids: number[], subscribe: boolean, onProgress: (
     if (ok) subscribe ? subscribed.add(id) : subscribed.delete(id)
     results.push({ id, ok, error: ok ? null : '等待 Steam 响应超时' })
   }
-  await mockRefresh(onProgress)
+  // 做完后核对：真实情况下等本地订阅列表更新，约 1 秒；列表不重新拉，刷新时间不变
+  const okCount = results.filter((r) => r.ok).length
+  onProgress({ stage: 'verify', done: 0, total: okCount })
+  await sleep(800)
   return {
     results,
     cache: snapshot(),
-    refreshError: null,
     aborted: null,
   }
 }

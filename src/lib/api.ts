@@ -1,7 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { guideUrl } from './format'
-import type { Account, BatchOutcome, CacheFile, Progress } from './types'
+import type { Account, BatchOutcome, CacheFile, Guide, Progress } from './types'
 
 /**
  * 在浏览器里直接打开 Vite 开发服务器时（没有 Tauri 后端），
@@ -54,23 +54,23 @@ export async function refreshList(onProgress: (p: Progress) => void): Promise<Ca
   return withProgress(onProgress, () => invoke<CacheFile>('refresh_list'))
 }
 
-/** 批量取消订阅：做完后后端会重新拉列表核对 */
+/** 批量取消订阅：做完后后端按本地订阅列表核对每一条，再从列表里去掉取消掉的 */
 export async function unsubscribe(ids: number[], onProgress: (p: Progress) => void): Promise<BatchOutcome> {
   if (useMock) return (await mock()).mockBatch(ids, false, onProgress)
   return withProgress(onProgress, () => invoke<BatchOutcome>('unsubscribe', { ids }))
 }
 
 /**
- * 重新订阅（撤销）。account 是这些指南原来所属账号的 SteamID64，
- * 和当前登录的不一致时后端会拒绝执行。
+ * 重新订阅（撤销）。传整条指南数据：订阅回来后后端直接把它们加回列表，不用再向 Steam 查详情。
+ * account 是这些指南原来所属账号的 SteamID64，和当前登录的不一致时后端会拒绝执行。
  */
 export async function resubscribe(
-  ids: number[],
+  guides: Guide[],
   account: string | null,
   onProgress: (p: Progress) => void,
 ): Promise<BatchOutcome> {
-  if (useMock) return (await mock()).mockBatch(ids, true, onProgress)
-  return withProgress(onProgress, () => invoke<BatchOutcome>('resubscribe', { ids, account }))
+  if (useMock) return (await mock()).mockBatch(guides.map((g) => g.id), true, onProgress)
+  return withProgress(onProgress, () => invoke<BatchOutcome>('resubscribe', { guides, account }))
 }
 
 export async function isDotaRunning(): Promise<boolean> {
