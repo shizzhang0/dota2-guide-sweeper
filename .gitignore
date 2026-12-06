@@ -12,8 +12,7 @@ steam_api64.dll
 subscriptions.json
 
 # 编辑器 / 工具
-.vscode/*
-!.vscode/extensions.json
+.vscode/
 .claude/
 *.log
 
