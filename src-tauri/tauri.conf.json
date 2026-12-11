@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "dota2-guide-sweeper",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "identifier": "io.github.shizzhang0.dota2-guide-sweeper",
   "build": {
     "frontendDist": "../dist",
