@@ -3,7 +3,8 @@ import { lang } from './i18n.svelte'
 /**
  * 英雄英文名 → 国服官方中文名。
  * 数据取自 Dota 2 客户端自带的本地化文件（pak01_dir.vpk 里的
- * resource/localization/abilities_english.txt 和 abilities_schinese.txt，2026-11-30，共 127 个英雄）。
+ * resource/localization/abilities_english.txt 和 abilities_schinese.txt，2026-12-12，共 128 个英雄）。
+ * 英雄名的键形如 "npc_dota_hero_bex:n"；带 _carnival 的是活动模式里的单位，不是英雄。
  * 出新英雄后照同样的办法补上；没收录的英雄照样显示英文名。
  *
  * 键是去掉空格、标点并转小写后的英文名，因为创意工坊标签的写法不统一
@@ -19,6 +20,7 @@ const HERO_NAMES: Record<string, string> = {
   bane: '祸乱之源', // Bane
   batrider: '蝙蝠骑士', // Batrider
   beastmaster: '兽王', // Beastmaster
+  bexbogg: '贝格至友', // Bex & Bogg
   bloodseeker: '血魔', // Bloodseeker
   bountyhunter: '赏金猎人', // Bounty Hunter
   brewmaster: '酒仙', // Brewmaster
@@ -139,6 +141,7 @@ const HERO_NAMES: Record<string, string> = {
   zeus: '宙斯', // Zeus
   // 标签里的旧名或别的写法
   outworlddevourer: '殁境神蚀者', // Outworld Devourer（Outworld Destroyer 的旧名）
+  bexandbogg: '贝格至友', // Bex and Bogg（新英雄，还没见过标签，以防 & 写成 and）
 }
 
 const key = (en: string) => en.toLowerCase().replace(/[^a-z]/g, '')

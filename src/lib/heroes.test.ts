@@ -6,6 +6,7 @@ describe('heroName', () => {
     expect(heroName('Anti-Mage')).toBe('敌法师')
     expect(heroName("Nature's Prophet")).toBe('自然先知')
     expect(heroName('Largo')).toBe('朗戈')
+    expect(heroName('Bex & Bogg')).toBe('贝格至友')
   })
   it('忽略大小写和空格，认得旧名', () => {
     expect(heroName('TINKER')).toBe('修补匠')
